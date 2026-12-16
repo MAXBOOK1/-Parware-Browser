@@ -17,7 +17,7 @@ The current implementation is an incremental boundary, not a completed engine:
 | Network | WebView2 handles requests; Parware classifies top-level navigation error codes | Event-derived error diagnostics only, not an active connectivity probe. Request monitoring and app-owned proxy configuration are not implemented. |
 | Security | WebView2/Windows defaults; Parware validates saved URLs | Profile-wide cookie, disk-cache and website-data clearing is implemented in source but unverified on Windows. App-managed permission requests and decisions are implemented in source but Windows-unverified; existing WebView2 profile decisions may bypass events and are not managed. No tracking-protection policy or per-site cookie controls. Not a complete security layer. |
 | Storage | Parware `preferences.py`, `session.py`, `storage.py` | Preferences, URL sessions, bookmarks and history implemented; per-site settings and download metadata not implemented. WebView2 owns website data separately. |
-| Media | WebView2 and website media controls | Parware-owned state, playback controls, PiP integration and system media integration are not implemented. |
+| Media | WebView2 audio-state events and per-tab mute; website media controls | Audio/mute source implementation is Windows-unverified; playback controls, PiP integration and system media integration are not implemented. |
 | Diagnostics | Existing logs, error/status signals and settings information | Current tab readiness and best-effort Evergreen registry version are shown, not a complete health check. No performance/resource metrics. |
 
 The Qt GUI thread owns WebView2 operations. Callbacks are queued until signals
@@ -32,6 +32,11 @@ that an alternative renderer is drop-in compatible.
 
 WebView2 normally supplies the website's HTML media implementation. This
 project does not modify DRM, licensing, autoplay or protected-content rules.
+Per-tab audio activity and muting use `ICoreWebView2_8`, including actual
+runtime change notifications; they do not indicate video playback or provide
+play/pause/seek. A tab context-menu command changes WebView2 mute, with UI state
+updated only by runtime events. This feature has not been Windows-tested.
+
 No codec, hardware acceleration, fullscreen, playback, media-key or PiP
 behavior has been validated in Parware on Windows. They depend on the runtime,
 Windows, graphics drivers, device, media and website. Do not treat the existence

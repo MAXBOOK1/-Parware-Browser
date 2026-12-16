@@ -197,7 +197,7 @@ class CustomizationDialog(QDialog):
             "performance": "Process and performance measurements are not implemented.",
             "system": "Windows startup and background operation controls are not implemented.",
             "engine": self.engine_description(),
-            "media": "Playback is provided by WebView2 and website controls; codec, fullscreen and hardware acceleration support depend on the runtime and system and have not been verified. Parware media controls, Picture-in-Picture, media keys, Google Cast, AirPlay and device discovery are not implemented.",
+            "media": "Playback is provided by WebView2 and website controls; codec, fullscreen and hardware acceleration support depend on the runtime and system and have not been verified. Tab audio activity and mute use WebView2 when available. Playback controls, Picture-in-Picture, media keys, Google Cast, AirPlay and device discovery are not implemented.",
             "about": "Parware 1.15.7 · PySide6 / Qt · Microsoft Edge WebView2\nDevelopment build; Windows integration has not been verified.",
         }
         for key, text in descriptions.items(): self.descriptions[key].setText(self.t(text))

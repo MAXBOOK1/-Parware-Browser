@@ -85,9 +85,10 @@ class WebView2SmokeTests(unittest.TestCase):
             bridge = None
             try:
                 bridge = WebViewBridge(int(host.winId()), Path(profile), self.dll, host)
-                ready, errors, starts, completions, sources = [], [], [], [], []
+                ready, errors, starts, completions, sources, audio = [], [], [], [], [], []
                 bridge.ready.connect(lambda: ready.append(True))
                 bridge.error.connect(errors.append)
+                bridge.audio_state_changed.connect(lambda playing, muted: audio.append((playing, muted)))
                 bridge.navigation_started.connect(starts.append)
                 bridge.navigation_completed.connect(lambda nav_id, success: completions.append((nav_id, success)))
                 bridge.source_changed.connect(sources.append)
@@ -106,6 +107,11 @@ class WebView2SmokeTests(unittest.TestCase):
                 self.assertTrue(wait_for(finished), "Timed out navigating")
                 self.assertFalse(errors, f"WebView2 error: {errors}")
                 self.assertTrue(completions[-1][1], f"Navigation failed: {completions}")
+                self.assertTrue(wait_for(lambda: bool(audio)), "No WebView2 audio-state event")
+                bridge.set_audio_muted(True)
+                self.assertTrue(wait_for(lambda: bool(audio and audio[-1][1])), "Mute state did not update")
+                bridge.set_audio_muted(False)
+                self.assertTrue(wait_for(lambda: bool(audio and not audio[-1][1])), "Unmute state did not update")
                 bridge.open_downloads()  # Visual dialog still needs manual verification.
                 clear_results = []
                 bridge.website_data_cleared.connect(clear_results.append)

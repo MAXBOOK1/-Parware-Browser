@@ -104,6 +104,9 @@ Use an isolated Windows test account and profile; do not use real private data.
 
 ## Media and casting — not integrated yet
 
+- [ ] Play the fixture tone and verify the tab audio indicator and tab context-menu
+      mute/unmute, including a muted but playing tab, multiple tabs, closure,
+      unavailable `ICoreWebView2_8` and runtime failure.
 - [ ] Use the local test tone described in [media architecture](parware-engine-media.md),
       then test a rights-cleared video, fullscreen, seek and tab shutdown. Record
       runtime, codecs and hardware; no playback result has been verified.
@@ -123,7 +126,7 @@ python -m unittest discover -s integration_tests -v
 
 It creates a visible native Qt host, initializes the actual bridge, navigates to
 an ephemeral loopback fixture, opens the default download dialog, requests a
-cookie clear in a temporary profile, and closes the controller twice. A second
+cookie clear in a temporary profile, tests mute state, and closes the controller twice. A second
 test requests real loopback geolocation and denies the actual permission event. This is a smoke
 test only: it does not test process teardown, resource leaks, session restore,
 media, downloads, permissions, PiP or casting. A skip is not a pass. It has not

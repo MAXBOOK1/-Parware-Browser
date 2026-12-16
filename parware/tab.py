@@ -31,6 +31,7 @@ class BrowserTab(QWidget):
         self.message = "Starting WebView2…"
         self.closed = False
         self.website_clear_uncertain = False
+        self.audio_playing = self.audio_muted = None
         self._forward_home = False
         self.stack = QStackedLayout(self); self.stack.setContentsMargins(0, 0, 0, 0)
         self.home_page = HomePage(store, language, self)
@@ -78,6 +79,7 @@ class BrowserTab(QWidget):
             self.bridge.download_started.connect(self.on_download_started)
             self.bridge.permission_requested.connect(self.permission_requested.emit)
             self.bridge.permission_canceled.connect(self.permission_canceled.emit)
+            self.bridge.audio_state_changed.connect(self.on_audio_state)
             self.bridge.activate()
         except (BridgeError, OSError, RuntimeError) as exc:
             if self.bridge:
@@ -95,6 +97,16 @@ class BrowserTab(QWidget):
         if self.initial_url:
             url, self.initial_url = self.initial_url, None
             self.run("navigate", url)
+
+    def on_audio_state(self, playing, muted):
+        if not self.closed:
+            self.audio_playing, self.audio_muted = playing, muted
+            self.changed.emit()
+
+    def set_muted(self, muted):
+        if self.closed or not self.ready or self.audio_muted is None or not self.bridge: return
+        try: self.bridge.set_audio_muted(muted)
+        except (BridgeError, ValueError) as exc: self.on_error(str(exc))
 
     def on_download_started(self):
         if not self.closed:
@@ -140,6 +152,7 @@ class BrowserTab(QWidget):
         self.changed.emit()
 
     def on_process_failed(self, kind):
+        self.audio_playing = self.audio_muted = None
         self.website_data_interrupted.emit()
         self.navigation.loading = False
         self.navigation.navigation_id = None

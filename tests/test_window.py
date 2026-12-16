@@ -30,6 +30,7 @@ if QApplication:
         download_started = Signal()
         permission_requested = Signal(int, int, str, bool)
         permission_canceled = Signal(int)
+        audio_state_changed = Signal(bool, bool)
         error = Signal(str)
         def __init__(self, *_args):
             super().__init__(); self.calls = []; self.closed = False
@@ -40,6 +41,7 @@ if QApplication:
         def reload(self): self.calls.append(("reload",))
         def stop(self): self.calls.append(("stop",))
         def open_downloads(self): self.calls.append(("open_downloads",))
+        def set_audio_muted(self, value): self.calls.append(("set_audio_muted", value))
         def permission_response(self, ident, allow): self.calls.append(("permission_response", ident, allow))
         def clear_website_data(self, kind): self.calls.append(("clear_website_data", kind))
         def resize(self, width, height): self.calls.append(("resize", width, height))
@@ -68,6 +70,22 @@ class WindowTests(unittest.TestCase):
         self.window.pool.waitForDone()
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+
+    def test_audio_state_and_mute_are_driven_by_runtime(self):
+        self.bridge.ready.emit()
+        self.assertIsNone(self.tab.audio_muted)
+        self.tab.set_muted(True)
+        self.assertNotIn(("set_audio_muted", True), self.bridge.calls)
+        self.bridge.audio_state_changed.emit(True, False)
+        self.assertTrue(self.tab.audio_playing)
+        self.assertIn("♪", self.window.tabs.tabText(self.window.tabs.indexOf(self.tab)))
+        self.tab.set_muted(True)
+        self.assertIn(("set_audio_muted", True), self.bridge.calls)
+        self.assertFalse(self.tab.audio_muted)  # No optimistic state.
+        self.bridge.audio_state_changed.emit(True, True)
+        self.assertTrue(self.tab.audio_muted)
+        self.bridge.process_failed.emit(0)
+        self.assertIsNone(self.tab.audio_muted)
 
     def test_permission_prompt_canceled_on_navigation_and_never_auto_allows(self):
         self.bridge.ready.emit()

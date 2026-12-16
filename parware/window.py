@@ -205,6 +205,8 @@ class BrowserWindow(QMainWindow):
         menu = QMenu(self)
         menu.addAction(self.t("New tab"), self.new_tab)
         menu.addAction(self.t("Duplicate tab"), lambda: self.new_tab(tab.session_url or None))
+        mute = menu.addAction(self.t("Unmute tab" if tab.audio_muted else "Mute tab"), lambda: tab.set_muted(not tab.audio_muted))
+        mute.setEnabled(tab.ready and tab.audio_muted is not None)
         reopen = menu.addAction(self.t("Reopen closed tab"), self.reopen_tab)
         reopen.setEnabled(bool(self._recently_closed))
         menu.addSeparator()
@@ -222,7 +224,8 @@ class BrowserWindow(QMainWindow):
         index = self.tabs.indexOf(tab)
         if index < 0: return
         title = self.t("New tab") if tab.title == "New tab" else (tab.title or self.t("New tab"))
-        self.tabs.setTabText(index, ("◌ " if tab.loading else "") + title[:32])
+        audio = "🔇 " if tab.audio_muted else ("♪ " if tab.audio_playing else "")
+        self.tabs.setTabText(index, ("◌ " if tab.loading else "") + audio + title[:32])
         self.tabs.setTabToolTip(index, tab.url or tab.message)
         if tab is self.current(): self.refresh()
         self.schedule_session()

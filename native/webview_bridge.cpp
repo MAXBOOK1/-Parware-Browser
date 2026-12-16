@@ -28,6 +28,15 @@ struct View {
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
     ComPtr<ICoreWebView2_4> download_webview;
+    ComPtr<ICoreWebView2_8> audio_webview;
+    EventRegistrationToken audio_token{}, muted_token{};
+    bool audio_registered = false, muted_registered = false;
+    void audio_state() {
+        if (!audio_webview) return;
+        BOOL playing = FALSE, muted = FALSE;
+        if (SUCCEEDED(audio_webview->get_IsDocumentPlayingAudio(&playing)) && SUCCEEDED(audio_webview->get_IsMuted(&muted)))
+            emit(14, L"", (playing ? 1 : 0) | (muted ? 2 : 0));
+    }
     EventRegistrationToken download_token{};
     bool download_registered = false;
     EventRegistrationToken permission_token{};
@@ -71,6 +80,12 @@ struct View {
         cancel_permissions();
         if (permission_registered && webview) webview->remove_PermissionRequested(permission_token);
         permission_registered = false;
+        if (audio_webview) {
+            if (audio_registered) audio_webview->remove_IsDocumentPlayingAudioChanged(audio_token);
+            if (muted_registered) audio_webview->remove_IsMutedChanged(muted_token);
+        }
+        audio_registered = muted_registered = false;
+        audio_webview.Reset();
         if (download_registered && download_webview) download_webview->remove_DownloadStarting(download_token);
         download_registered = false;
         download_webview.Reset();
@@ -196,6 +211,25 @@ void attach(const Handle& v) {
         v->download_registered = SUCCEEDED(hr);
         if (FAILED(hr)) v->download_webview.Reset();
     }
+    if (SUCCEEDED(v->webview.As(&v->audio_webview))) {
+        hr = v->audio_webview->add_IsDocumentPlayingAudioChanged(
+            Callback<ICoreWebView2IsDocumentPlayingAudioChangedEventHandler>(
+                [v](ICoreWebView2*, IUnknown*) -> HRESULT { if (!v->closed) v->audio_state(); return S_OK; }
+            ).Get(), &v->audio_token);
+        v->audio_registered = SUCCEEDED(hr);
+        hr = v->audio_webview->add_IsMutedChanged(
+            Callback<ICoreWebView2IsMutedChangedEventHandler>(
+                [v](ICoreWebView2*, IUnknown*) -> HRESULT { if (!v->closed) v->audio_state(); return S_OK; }
+            ).Get(), &v->muted_token);
+        v->muted_registered = SUCCEEDED(hr);
+        if (v->audio_registered && v->muted_registered) v->audio_state();
+        else {
+            if (v->audio_registered) v->audio_webview->remove_IsDocumentPlayingAudioChanged(v->audio_token);
+            if (v->muted_registered) v->audio_webview->remove_IsMutedChanged(v->muted_token);
+            v->audio_registered = v->muted_registered = false;
+            v->audio_webview.Reset();
+        }
+    }
     v->emit(1); v->history();
 }
 }
@@ -296,4 +330,13 @@ extern "C" HRESULT __cdecl pw_permission_response(void* handle, int id, int allo
     auto v = get(handle);
     if (!v || v->closed || id <= 0 || (allow != 0 && allow != 1)) return E_INVALIDARG;
     return v->respond_permission(id, allow == 1);
+}
+
+extern "C" HRESULT __cdecl pw_set_audio_muted(void* handle, int muted) {
+    auto v = get(handle);
+    auto hr = ready(v);
+    if (FAILED(hr)) return hr;
+    if (muted != 0 && muted != 1) return E_INVALIDARG;
+    if (!v->audio_webview || !v->audio_registered || !v->muted_registered) return E_NOINTERFACE;
+    return v->audio_webview->put_IsMuted(muted ? TRUE : FALSE);
 }

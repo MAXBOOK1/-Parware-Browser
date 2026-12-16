@@ -16,6 +16,7 @@ current environment.** Qt WebEngine is not used.
 - Per-user profiles through WebView2; native error and process-failure events.
 - Main-menu/Ctrl+J entry for WebView2's own downloads dialog (Windows-unverified).
 - Profile-wide WebView2 cookie, disk-cache and site-data clearing (Windows-unverified).
+- Per-tab WebView2 audio activity and mute control (Windows-unverified).
 - App-managed website permission prompts and saved decisions (Windows-unverified;
   existing WebView2 profile decisions can bypass events).
 
@@ -66,5 +67,5 @@ its loopback-only manual test fixture.
 Parware Engine is the browser's developing application platform, not a separate
 rendering engine; it uses Microsoft Edge WebView2. See the [engine, media and
 casting status](docs/parware-engine-media.md) for implemented boundaries and
-unimplemented capabilities. Media controls, picture-in-picture integration,
+unimplemented capabilities. Play/pause/seek controls, picture-in-picture integration,
 Cast and AirPlay are not implemented or verified.

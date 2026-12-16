@@ -49,6 +49,7 @@ AR = {
     "HTTP or HTTPS URL:": "عنوان HTTP أو HTTPS:", "Delete bookmark": "حذف الإشارة المرجعية",
     "Delete ‘{title}’?": "هل تريد حذف «{title}»؟", "Bookmark added": "أُضيفت الإشارة المرجعية",
     "Could not add bookmark: {error}": "تعذرت إضافة الإشارة المرجعية: {error}",
+    "Mute tab": "كتم صوت علامة التبويب", "Unmute tab": "إلغاء كتم صوت علامة التبويب",
     "Download started. Open Downloads to view it.": "بدأ التنزيل. افتح التنزيلات لعرضه.",
     "Starting WebView2…": "جارٍ بدء WebView2…", "Ready": "جاهز", "Loading…": "جارٍ التحميل…", "Page loaded": "اكتمل تحميل الصفحة",
     "Navigation failed (error details unavailable).": "فشل التنقل (تفاصيل الخطأ غير متاحة).",
