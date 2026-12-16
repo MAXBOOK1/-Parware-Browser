@@ -12,21 +12,23 @@ class Theme:
     accent: str = "#9d8aff"
     font_family: str = "Segoe UI"
     font_size: int = 10
+    font_weight: int = 700
     density: str = "comfortable"
     tab_shape: str = "rounded"
 
 
-def from_preferences(p):
-    colors = ("#101117", "#1b1d27", "#343746", "#f4f4fa", "#a6a9bb") if p.theme == "dark" else (
+def from_preferences(p, system_dark=True):
+    dark = p.theme == "dark" or (p.theme == "system" and system_dark)
+    colors = ("#101117", "#1b1d27", "#343746", "#f4f4fa", "#a6a9bb") if dark else (
         "#f4f5fa", "#ffffff", "#d4d8e4", "#1b2030", "#657086")
-    return Theme(*colors, accent=p.accent, font_size=p.font_size, density=p.density, tab_shape=p.tab_shape)
+    return Theme(*colors, accent=p.accent, font_size=p.font_size, font_family=p.font_family, font_weight=p.font_weight, density=p.density, tab_shape=p.tab_shape)
 
 
 def stylesheet(t: Theme) -> str:
     padding, spacing = {"compact": (5, 3), "comfortable": (9, 6), "spacious": (13, 9)}[t.density]
     radius = 8 if t.tab_shape == "rounded" else 0
     return f"""
-    QWidget {{ background-color: {t.background}; color: {t.foreground}; font-family: '{t.font_family}'; font-size: {t.font_size}pt; font-weight: 700; }}
+    QWidget {{ background-color: {t.background}; color: {t.foreground}; font-family: '{t.font_family}'; font-size: {t.font_size}pt; font-weight: {t.font_weight}; }}
     QToolBar {{ background: {t.surface}; border: 0; border-bottom: 1px solid {t.border}; spacing: {spacing}px; padding: {padding}px; }}
     QToolButton, QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 7px; min-height: 30px; padding: 3px 9px; }}
     QPushButton {{ border-color: {t.border}; background: {t.surface}; }}
@@ -50,5 +52,10 @@ def stylesheet(t: Theme) -> str:
     QLineEdit#homeSearch {{ background: {t.surface}; border: 1px solid {t.accent}; border-radius: 16px; padding: 12px 18px; }}
     QPushButton#shortcutButton {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 12px; padding: 14px; }}
     QPushButton#shortcutButton:hover {{ border: 1px solid {t.accent}; }}
+    QLabel#settingsHeading {{ font-size: {t.font_size + 7}pt; font-weight: 800; }}
+    QLabel#settingsSection {{ font-size: {t.font_size + 5}pt; font-weight: 800; padding: 10px 0px; }}
+    QListWidget#settingsSidebar {{ border: 0; background: {t.surface}; padding: 8px; }}
+    QListWidget#settingsSidebar::item {{ border-radius: 7px; padding: 9px; }}
+    QListWidget#settingsSidebar::item:selected {{ background: {t.accent}; color: #101117; }}
     QToolTip {{ color: {t.foreground}; background: {t.surface}; border: 1px solid {t.border}; }}
     """

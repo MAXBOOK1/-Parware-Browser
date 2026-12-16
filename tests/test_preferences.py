@@ -39,7 +39,7 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(self.store.load(), p)
 
     def test_invalid_values_and_unknown_fields_rejected(self):
-        for changes in ({"font_size": 8}, {"font_size": True}, {"accent": "red"}, {"theme": "blue"}, {"show_home": 1}, {"language": "xx"}, {"startup_mode": "resume"}, {"startup_url": "file:///secret"}):
+        for changes in ({"font_size": 8}, {"font_size": True}, {"accent": "red"}, {"theme": "blue"}, {"show_home": 1}, {"language": "xx"}, {"startup_mode": "resume"}, {"startup_url": "file:///secret"}, {"font_family": "x'; color: red"}, {"font_weight": 401}, {"font_weight": True}):
             with self.subTest(changes=changes), self.assertRaises(ValueError): Preferences().updated(**changes)
         self.path.parent.mkdir()
         for data in ({"theme": "dark", "future": 1}, {"font_size": 100}, ["dark"]):
@@ -73,3 +73,12 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(tr("en", "Back"), "Back")
         self.assertEqual(tr("ar", "{untrusted}"), "{untrusted}")
         self.assertIn("hello", tr("ar", "Preferences could not be saved: {error}", error="hello"))
+
+    def test_system_theme_and_font_preferences(self):
+        p = Preferences().updated(theme="system", font_family="Arial", font_weight=400)
+        self.store.save(p)
+        self.assertEqual(self.store.load(), p)
+        self.assertIn("#f4f5fa", stylesheet(from_preferences(p, system_dark=False)))
+        self.assertIn("#101117", stylesheet(from_preferences(p, system_dark=True)))
+        self.assertIn("font-family: 'Arial'", stylesheet(from_preferences(p)))
+        self.assertIn("font-weight: 400", stylesheet(from_preferences(p)))

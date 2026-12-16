@@ -211,3 +211,16 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(other.tabs.currentIndex(), 1)
         finally:
             other.close()
+
+    def test_settings_navigation_and_search(self):
+        dialog = CustomizationDialog(self.window)
+        try:
+            self.assertGreaterEqual(dialog.sidebar.count(), 14)
+            dialog.search.setText("privacy")
+            self.assertFalse(dialog.items["privacy"].isHidden())
+            self.assertTrue(dialog.items["appearance"].isHidden())
+            dialog.search.clear()
+            dialog.sidebar.setCurrentItem(dialog.items["fonts"])
+            self.assertTrue(dialog.reset_section.isEnabled())
+        finally:
+            dialog.close()

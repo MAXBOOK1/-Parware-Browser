@@ -3,7 +3,7 @@ import logging
 import sqlite3
 
 from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, QTimer, Signal, Qt, qVersion
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QTabWidget, QToolBar)
 
 from .address import resolve_address
@@ -110,6 +110,7 @@ class BrowserWindow(QMainWindow):
         self._shortcut("Ctrl+Shift+T", self.reopen_tab)
         self._shortcut("Ctrl+Shift+Delete", self.clear_history_dialog)
         self._shortcut("Ctrl+L", self._focus_address)
+        QGuiApplication.styleHints().colorSchemeChanged.connect(self.system_theme_changed)
         self.apply_preferences()
         restored = None
         if self.preferences.startup_mode == "restore" and self.session_store:
@@ -348,11 +349,15 @@ class BrowserWindow(QMainWindow):
         self.schedule_session()
         return True
 
+    def system_theme_changed(self, *_):
+        if self.preferences.theme == "system": self.apply_preferences()
+
     def apply_preferences(self):
         p = self.preferences
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft if p.language == "ar" else Qt.LayoutDirection.LeftToRight)
         self.address.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.setStyleSheet(stylesheet(from_preferences(p)))
+        scheme = QGuiApplication.styleHints().colorScheme()
+        self.setStyleSheet(stylesheet(from_preferences(p, system_dark=scheme != Qt.ColorScheme.Light)))
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea if p.toolbar_position == "top" else Qt.ToolBarArea.BottomToolBarArea, self.bar)
         self.tabs.setTabPosition(QTabWidget.TabPosition.North if p.tab_position == "top" else QTabWidget.TabPosition.South)
         actions = {"back": self.back_action, "forward": self.forward_action, "reload": self.reload_action,
