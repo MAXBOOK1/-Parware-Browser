@@ -1,7 +1,8 @@
 """Live, persisted appearance controls."""
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout,
-                               QGroupBox, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
+                               QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .i18n import tr
 from .preferences import Preferences
 
@@ -12,13 +13,18 @@ class CustomizationDialog(QDialog):
         self.browser_window = window
         self.setMinimumWidth(460)
         self.setLayoutDirection(window.layoutDirection())
-        outer = QVBoxLayout(self)
+        shell = QVBoxLayout(self)
+        scroll = QScrollArea(self); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
+        shell.addWidget(scroll)
+        body = QWidget(scroll); scroll.setWidget(body)
+        outer = QVBoxLayout(body)
         self.heading = QLabel(self); outer.addWidget(self.heading)
         self.subtitle = QLabel(self); outer.addWidget(self.subtitle)
         self.feedback = QLabel(self); self.feedback.setWordWrap(True); outer.addWidget(self.feedback)
         self.form = QFormLayout(); outer.addLayout(self.form)
         self.combos = {}
         self.combo_choices = {
+            "startup_mode": (("newtab", "New tab"), ("specific", "Specific page")),
             "theme": (("dark", "Dark"), ("light", "Light")),
             "language": (("en", "English"), ("ar", "Arabic")),
             "toolbar_position": (("top", "Top"), ("bottom", "Bottom")),
@@ -37,6 +43,12 @@ class CustomizationDialog(QDialog):
         self.labels["font_size"] = QLabel(self); self.labels["font_size"].setBuddy(self.size); self.form.addRow(self.labels["font_size"], self.size)
         self.color = QPushButton(self); self.color.clicked.connect(self.choose_color)
         self.labels["accent"] = QLabel(self); self.labels["accent"].setBuddy(self.color); self.form.addRow(self.labels["accent"], self.color)
+        self.startup_url = QLineEdit(self); self.startup_url.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.startup_url.returnPressed.connect(self.save_startup_url)
+        self.startup_save = QPushButton(self); self.startup_save.clicked.connect(self.save_startup_url)
+        url_row = QHBoxLayout(); url_row.addWidget(self.startup_url); url_row.addWidget(self.startup_save)
+        self.labels["startup_url"] = QLabel(self); self.labels["startup_url"].setBuddy(self.startup_url)
+        self.form.addRow(self.labels["startup_url"], url_row)
         self.group = QGroupBox(self); outer.addWidget(self.group)
         group_layout = QVBoxLayout(self.group)
         self.checks = {}
@@ -58,7 +70,7 @@ class CustomizationDialog(QDialog):
         self.setWindowTitle(self.t("Customize"))
         self.heading.setText(self.t("Appearance and layout"))
         self.subtitle.setText(self.t("Changes are saved immediately."))
-        names = {"theme": "Theme", "language": "Language", "toolbar_position": "Toolbar position", "tab_position": "Tab position", "tab_shape": "Tab style", "density": "Interface density", "font_size": "Font size", "accent": "Accent color"}
+        names = {"startup_mode": "On startup", "startup_url": "Startup page URL", "theme": "Theme", "language": "Language", "toolbar_position": "Toolbar position", "tab_position": "Tab position", "tab_shape": "Tab style", "density": "Interface density", "font_size": "Font size", "accent": "Accent color"}
         for key, text in names.items(): self.labels[key].setText(self.t(text))
         for key, combo in self.combos.items():
             combo.blockSignals(True)
@@ -70,6 +82,7 @@ class CustomizationDialog(QDialog):
         self.group.setTitle(self.t("Toolbar buttons"))
         titles = {"back": "Back", "forward": "Forward", "reload": "Reload", "home": "Home", "bookmark": "Bookmark current page", "bookmarks": "Bookmarks", "history": "History"}
         for key, title in titles.items(): self.checks[key].setText(self.t(title))
+        self.startup_save.setText(self.t("Save"))
         self.reset.setText(self.t("Reset to defaults")); self.close_button.setText(self.t("Close"))
 
     def sync(self):
@@ -77,6 +90,7 @@ class CustomizationDialog(QDialog):
         for key, combo in self.combos.items():
             combo.blockSignals(True); combo.setCurrentIndex(combo.findData(getattr(p, key))); combo.blockSignals(False)
         self.size.blockSignals(True); self.size.setValue(p.font_size); self.size.blockSignals(False)
+        self.startup_url.setText(p.startup_url)
         for key, check in self.checks.items():
             check.blockSignals(True); check.setChecked(getattr(p, "show_" + key)); check.blockSignals(False)
         self.retranslate()
@@ -86,6 +100,9 @@ class CustomizationDialog(QDialog):
         saved = self.browser_window.update_preferences(**{key: value})
         self.sync()
         self.feedback.setText(self.t("Saved") if saved else self.browser_window.statusBar().currentMessage())
+
+    def save_startup_url(self):
+        self.change("startup_url", self.startup_url.text().strip())
 
     def choose_color(self):
         color = QColorDialog.getColor(QColor(self.browser_window.preferences.accent), self, self.t("Accent color"))

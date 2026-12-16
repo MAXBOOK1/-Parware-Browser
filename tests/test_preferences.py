@@ -21,7 +21,7 @@ class PreferenceTests(unittest.TestCase):
 
     def test_defaults_and_roundtrip(self):
         self.assertEqual(self.store.load(), Preferences())
-        expected = Preferences().updated(theme="light", accent="#03aaff", language="ar", toolbar_position="bottom", tab_position="bottom", tab_shape="square", density="compact", font_size=15, show_back=False, show_history=False)
+        expected = Preferences().updated(theme="light", accent="#03aaff", language="ar", startup_mode="specific", startup_url="https://example.com/", toolbar_position="bottom", tab_position="bottom", tab_shape="square", density="compact", font_size=15, show_back=False, show_history=False)
         self.store.save(expected)
         self.assertEqual(PreferenceStore(self.path).load(), expected)
 
@@ -39,7 +39,7 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(self.store.load(), p)
 
     def test_invalid_values_and_unknown_fields_rejected(self):
-        for changes in ({"font_size": 8}, {"font_size": True}, {"accent": "red"}, {"theme": "blue"}, {"show_home": 1}, {"language": "xx"}):
+        for changes in ({"font_size": 8}, {"font_size": True}, {"accent": "red"}, {"theme": "blue"}, {"show_home": 1}, {"language": "xx"}, {"startup_mode": "resume"}, {"startup_url": "file:///secret"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError): Preferences().updated(**changes)
         self.path.parent.mkdir()
         for data in ({"theme": "dark", "future": 1}, {"font_size": 100}, ["dark"]):

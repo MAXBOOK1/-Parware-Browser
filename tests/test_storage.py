@@ -47,3 +47,16 @@ class StorageTests(unittest.TestCase):
     def test_url_rejection(self):
         for url in ("", "file:///etc/passwd", "javascript:alert(1)", "https://a:b@example.org", "https://@example.org", "https://example.com:99999", "https://example.com/hello world", "http://[broken"):
             with self.subTest(url=url), self.assertRaises(ValueError): validate_url(url)
+
+    def test_shortcut_crud_and_seed_only_once(self):
+        original = self.store.shortcuts()
+        self.assertEqual([row[1] for row in original], ["Google", "YouTube", "GitHub", "X", "Roblox"])
+        key = self.store.add_shortcut("Example", "https://example.org/")
+        self.store.edit_shortcut(key, "Updated", "https://example.net/")
+        self.assertIn((key, "Updated", "https://example.net/"), Store(self.path).shortcuts())
+        with self.assertRaises(sqlite3.IntegrityError): self.store.add_shortcut("Duplicate", "https://example.net/")
+        with self.assertRaises(ValueError): self.store.add_shortcut("", "https://example.com/")
+        with self.assertRaises(ValueError): self.store.edit_shortcut(key, "Name", "file:///etc/passwd")
+        for row in self.store.shortcuts(): self.store.delete_shortcut(row[0])
+        self.assertEqual(Store(self.path).shortcuts(), [])
+        with self.assertRaises(ValueError): self.store.delete_shortcut(key)

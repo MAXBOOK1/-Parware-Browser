@@ -1,33 +1,56 @@
-"""One native WebView2 controller and navigation state per tab."""
+"""One WebView2 controller and native home page per browser tab."""
 from pathlib import Path
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtWidgets import QStackedLayout, QWidget
 from .bridge import BridgeError, WebViewBridge
+from .homepage import HomePage
 from .navigation import NavigationState
 
 
 class BrowserTab(QWidget):
     changed = Signal()
     visited = Signal(str, str)
+    shortcuts_changed = Signal()
 
-    def __init__(self, dll_path: Path, profile: Path, initial_url: str, parent=None):
+    def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None):
         super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
         self.dll_path, self.profile, self.initial_url = dll_path, profile, initial_url
         self.bridge = None
-        self.ready = self.can_back = self.can_forward = False
+        self.ready = self._can_back = self._can_forward = False
         self.navigation = NavigationState()
-        self.url = ""
-        self.title = "New tab"
+        self._url = ""
+        self._title = "New tab"
         self.message = "Starting WebView2…"
         self.closed = False
+        self._forward_home = False
+        self.stack = QStackedLayout(self); self.stack.setContentsMargins(0, 0, 0, 0)
+        self.home_page = HomePage(store, language, self)
+        self.host = QWidget(self); self.host.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+        self.host.installEventFilter(self)
+        self.stack.addWidget(self.home_page); self.stack.addWidget(self.host)
+        self.stack.setCurrentWidget(self.home_page)
+        self.home_page.navigate.connect(lambda url: self.run("navigate", url))
+        self.home_page.error.connect(self.on_error)
+        self.home_page.refresh_shortcuts()
+        self.home_page.shortcuts_changed.connect(self.shortcuts_changed.emit)
+        self.home_page.search.setEnabled(False); self.home_page.go.setEnabled(False); self.home_page.shortcut_container.setEnabled(False)
         QTimer.singleShot(0, self.start)
 
+    @property
+    def at_home(self): return self.stack.currentWidget() is self.home_page
+    @property
+    def url(self): return "" if self.at_home else self._url
+    @property
+    def title(self): return "New tab" if self.at_home else self._title
+    @property
+    def can_back(self): return bool(self._url) if self.at_home else self._can_back
+    @property
+    def can_forward(self): return False if self.at_home else (self._forward_home or self._can_forward)
+
     def start(self):
-        if self.closed:
-            return
+        if self.closed: return
         try:
-            self.bridge = WebViewBridge(int(self.winId()), self.profile, self.dll_path, self)
+            self.bridge = WebViewBridge(int(self.host.winId()), self.profile, self.dll_path, self)
             self.bridge.ready.connect(self.on_ready)
             self.bridge.error.connect(self.on_error)
             self.bridge.source_changed.connect(self.on_source)
@@ -43,28 +66,29 @@ class BrowserTab(QWidget):
     def on_ready(self):
         if self.closed: return
         self.ready = True
+        self.home_page.search.setEnabled(True); self.home_page.go.setEnabled(True); self.home_page.shortcut_container.setEnabled(True)
         self.message = "Ready"
         self.resize_bridge()
         self.changed.emit()
-        self.run("navigate", self.initial_url)
+        if self.initial_url: self.run("navigate", self.initial_url)
 
     def on_error(self, message):
         self.message = message
         self.changed.emit()
 
     def on_source(self, url):
-        self.url = url
+        self._url = url
         self.changed.emit()
 
     def on_title(self, title):
-        self.title = title or self.url or "New tab"
+        self._title = title or self._url or "New tab"
         self.changed.emit()
 
     @property
-    def loading(self):
-        return self.navigation.loading
+    def loading(self): return self.navigation.loading
 
     def on_start(self, navigation_id):
+        self._forward_home = False
         self.navigation.start(navigation_id)
         self.message = self.navigation.message
         self.changed.emit()
@@ -75,15 +99,14 @@ class BrowserTab(QWidget):
             self.changed.emit()
 
     def on_complete(self, navigation_id, success):
-        if not self.navigation.complete(navigation_id, success):
-            return
+        if not self.navigation.complete(navigation_id, success): return
         self.message = self.navigation.message
-        if success and self.url.startswith(("http://", "https://")):
-            self.visited.emit(self.title, self.url)
+        if success and self._url.startswith(("http://", "https://")):
+            self.visited.emit(self._title, self._url)
         self.changed.emit()
 
     def on_history(self, back, forward):
-        self.can_back, self.can_forward = back, forward
+        self._can_back, self._can_forward = back, forward
         self.changed.emit()
 
     def on_process_failed(self, kind):
@@ -91,23 +114,47 @@ class BrowserTab(QWidget):
         self.navigation.navigation_id = None
         if kind == 0:
             self.ready = False
+            self.home_page.search.setEnabled(False); self.home_page.go.setEnabled(False); self.home_page.shortcut_container.setEnabled(False)
         self.message = f"WebView2 process failed (kind {kind}); reopen the tab if reload is unavailable."
         self.changed.emit()
 
+    def show_home(self):
+        if not self.at_home:
+            self.stack.setCurrentWidget(self.home_page)
+            self._forward_home = False
+            self.changed.emit()
+
     def run(self, method, *args):
-        if self.ready and self.bridge and not self.closed:
-            try:
-                getattr(self.bridge, method)(*args)
-            except BridgeError as exc:
-                self.on_error(str(exc))
+        if not self.ready or not self.bridge or self.closed: return
+        if method == "back" and self.at_home and self._url:
+            self.stack.setCurrentWidget(self.host); self._forward_home = True
+            self.resize_bridge(); self.changed.emit(); return
+        if method == "forward" and not self.at_home and self._forward_home:
+            self._forward_home = False; self.stack.setCurrentWidget(self.home_page)
+            self.changed.emit(); return
+        if method == "reload" and self.at_home:
+            self.home_page.refresh_shortcuts(); return
+        if method == "navigate":
+            self._forward_home = False
+            self.stack.setCurrentWidget(self.host)
+            self.resize_bridge()
+        try:
+            getattr(self.bridge, method)(*args)
+        except BridgeError as exc:
+            self.on_error(str(exc))
+        self.changed.emit()
 
     def resize_bridge(self):
         if self.bridge and not self.closed:
             try:
-                ratio = self.devicePixelRatioF()
-                self.bridge.resize(round(self.width() * ratio), round(self.height() * ratio))
-            except BridgeError as exc:
-                self.on_error(str(exc))
+                ratio = self.host.devicePixelRatioF()
+                self.bridge.resize(round(self.host.width() * ratio), round(self.host.height() * ratio))
+            except BridgeError as exc: self.on_error(str(exc))
+
+    def eventFilter(self, watched, event):
+        if watched is self.host and event.type() == QEvent.Type.Resize:
+            self.resize_bridge()
+        return super().eventFilter(watched, event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

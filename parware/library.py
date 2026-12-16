@@ -3,7 +3,7 @@ import sqlite3
 from .i18n import tr
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QInputDialog,
-                               QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout)
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout)
 
 
 class LibraryDialog(QDialog):
@@ -14,6 +14,11 @@ class LibraryDialog(QDialog):
         self.setWindowTitle(self.t("Bookmarks" if kind == "bookmarks" else "History"))
         self.resize(660, 420)
         layout = QVBoxLayout(self)
+        self.search = QLineEdit(self)
+        self.search.setPlaceholderText(self.t("Search bookmarks" if kind == "bookmarks" else "Search history"))
+        self.search.setAccessibleName(self.search.placeholderText())
+        self.search.textChanged.connect(self.filter_items)
+        layout.addWidget(self.search)
         self.items = QListWidget(self)
         self.items.setAccessibleName(self.windowTitle())
         self.items.itemDoubleClicked.connect(self.open_selected)
@@ -55,6 +60,15 @@ class LibraryDialog(QDialog):
                 self.items.addItem(item)
         except (sqlite3.Error, OSError) as exc:
             self.failure(exc)
+        self.filter_items(self.search.text())
+
+    def filter_items(self, text):
+        query = text.casefold().strip()
+        for index in range(self.items.count()):
+            item = self.items.item(index)
+            item.setHidden(query not in item.text().casefold())
+        current = self.items.currentItem()
+        if current and current.isHidden(): self.items.setCurrentItem(None)
 
     def selected(self):
         item = self.items.currentItem()

@@ -33,7 +33,17 @@ class Store:
                     id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, visited_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS history_recent ON history(id DESC);
+                CREATE TABLE IF NOT EXISTS shortcuts (
+                    id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
+            if db.execute("SELECT 1 FROM metadata WHERE key='shortcuts_seeded'").fetchone() is None:
+                db.executemany("INSERT OR IGNORE INTO shortcuts(title,url) VALUES(?,?)", [
+                    ("Google", "https://www.google.com/"), ("YouTube", "https://www.youtube.com/"),
+                    ("GitHub", "https://github.com/"), ("X", "https://x.com/"),
+                    ("Roblox", "https://www.roblox.com/")])
+                db.execute("INSERT OR IGNORE INTO metadata(key,value) VALUES('shortcuts_seeded','1')")
 
     def _connect(self):
         return sqlite3.connect(str(self.path), timeout=2)
@@ -75,3 +85,29 @@ class Store:
             cursor = db.execute("DELETE FROM bookmarks WHERE id=?", (bookmark_id,))
             if cursor.rowcount != 1:
                 raise ValueError("Bookmark no longer exists.")
+
+    def shortcuts(self):
+        with closing(self._connect()) as db:
+            return db.execute("SELECT id,title,url FROM shortcuts ORDER BY id").fetchall()
+
+    def add_shortcut(self, title, url):
+        url = validate_url(url)
+        title = title.strip()
+        if not title or len(title) > 80:
+            raise ValueError("Shortcut name must be 1–80 characters.")
+        with closing(self._connect()) as db, db:
+            return db.execute("INSERT INTO shortcuts(title,url) VALUES(?,?)", (title, url)).lastrowid
+
+    def edit_shortcut(self, shortcut_id, title, url):
+        url = validate_url(url)
+        title = title.strip()
+        if not title or len(title) > 80:
+            raise ValueError("Shortcut name must be 1–80 characters.")
+        with closing(self._connect()) as db, db:
+            if db.execute("UPDATE shortcuts SET title=?,url=? WHERE id=?", (title, url, shortcut_id)).rowcount != 1:
+                raise ValueError("Shortcut no longer exists.")
+
+    def delete_shortcut(self, shortcut_id):
+        with closing(self._connect()) as db, db:
+            if db.execute("DELETE FROM shortcuts WHERE id=?", (shortcut_id,)).rowcount != 1:
+                raise ValueError("Shortcut no longer exists.")

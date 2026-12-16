@@ -16,6 +16,7 @@ except ImportError as exc:
 if QApplication:
     from parware.window import BrowserWindow, HOME
     from parware.customization import CustomizationDialog
+    from parware.library import LibraryDialog
     class FakeBridge(QObject):
         ready = Signal()
         source_changed = Signal(str)
@@ -62,7 +63,8 @@ class WindowTests(unittest.TestCase):
     def test_navigation_and_isolated_tabs(self):
         self.assertFalse(self.window.address.isEnabled())
         self.bridge.ready.emit()
-        self.assertIn(("navigate", HOME), self.bridge.calls)
+        self.assertTrue(self.tab.at_home)
+        self.assertNotIn(("navigate", HOME), self.bridge.calls)
         self.window.address.setText("example.com")
         self.window.navigate_input()
         self.assertIn(("navigate", "https://example.com"), self.bridge.calls)
@@ -88,6 +90,7 @@ class WindowTests(unittest.TestCase):
         self.bridge.ready.emit()
         self.bridge.navigation_started.emit("1")
         self.bridge.navigation_started.emit("2")
+        self.tab.run("navigate", "https://example.org/")
         self.bridge.navigation_completed.emit("1", True)
         self.assertTrue(self.tab.loading)
         self.bridge.source_changed.emit("https://example.org/")
@@ -149,5 +152,44 @@ class WindowTests(unittest.TestCase):
                 dialog.size.setValue(14)
             self.assertEqual(self.window.preferences, previous)
             self.assertEqual(dialog.size.value(), previous.font_size)
+        finally:
+            dialog.close()
+
+    def test_home_shortcut_and_tab_reopen(self):
+        self.bridge.ready.emit()
+        self.assertTrue(self.tab.at_home)
+        self.tab.home_page.search.setText("example.com")
+        self.tab.home_page.search_input()
+        self.assertIn(("navigate", "https://example.com"), self.bridge.calls)
+        self.bridge.source_changed.emit("https://example.com/")
+        self.window.home()
+        self.assertTrue(self.tab.at_home)
+        self.window.back()
+        self.assertFalse(self.tab.at_home)
+        self.window.forward()
+        self.assertTrue(self.tab.at_home)
+        self.window.close_current_tab()
+        self.window.reopen_tab()
+        self.assertEqual(self.window.tabs.count(), 2)
+
+    def test_specific_startup_page(self):
+        self.window.update_preferences(startup_mode="specific", startup_url="https://example.org/")
+        other = BrowserWindow(Path("unused.dll"))
+        try:
+            self.app.processEvents()
+            other.current().bridge.ready.emit()
+            self.assertIn(("navigate", "https://example.org/"), other.current().bridge.calls)
+        finally:
+            other.close()
+
+    def test_bookmark_search_filters_list(self):
+        self.window.store.add_bookmark("Alpha", "https://alpha.example/")
+        self.window.store.add_bookmark("Beta", "https://beta.example/")
+        dialog = LibraryDialog(self.window.store, "bookmarks", self.window)
+        try:
+            dialog.search.setText("beta")
+            visible = [dialog.items.item(i).text() for i in range(dialog.items.count()) if not dialog.items.item(i).isHidden()]
+            self.assertEqual(len(visible), 1)
+            self.assertIn("Beta", visible[0])
         finally:
             dialog.close()

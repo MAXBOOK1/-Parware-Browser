@@ -43,5 +43,12 @@ def stylesheet(t: Theme) -> str:
     QCheckBox {{ spacing: 8px; }}
     QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {t.border}; border-radius: 3px; background: {t.surface}; }}
     QCheckBox::indicator:checked {{ background: {t.accent}; }}
+    QWidget#homePage {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {t.background}, stop:0.70 {t.surface}, stop:1 {t.accent}); }}
+    QWidget#homePage QLabel, QWidget#homePage QWidget {{ background: transparent; }}
+    QLabel#homeBrand {{ font-size: {t.font_size + 22}pt; color: {t.foreground}; font-weight: 800; }}
+    QLabel#homeTagline {{ color: {t.muted}; }}
+    QLineEdit#homeSearch {{ background: {t.surface}; border: 1px solid {t.accent}; border-radius: 16px; padding: 12px 18px; }}
+    QPushButton#shortcutButton {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 12px; padding: 14px; }}
+    QPushButton#shortcutButton:hover {{ border: 1px solid {t.accent}; }}
     QToolTip {{ color: {t.foreground}; background: {t.surface}; border: 1px solid {t.border}; }}
     """

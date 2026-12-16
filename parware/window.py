@@ -2,9 +2,9 @@ from pathlib import Path
 import logging
 import sqlite3
 
-from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, Signal, Qt
+from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, Signal, Qt, qVersion
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QTabWidget, QToolBar)
+from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QTabWidget, QToolBar)
 
 from .address import resolve_address
 from .customization import CustomizationDialog
@@ -15,7 +15,7 @@ from .storage import Store
 from .tab import BrowserTab
 from .theme import from_preferences, stylesheet
 
-HOME = "https://www.bing.com/"
+HOME = None  # The new-tab page is native Qt, not a WebView URL.
 log = logging.getLogger(__name__)
 
 
@@ -44,6 +44,7 @@ class BrowserWindow(QMainWindow):
         self._dll_path = dll_path
         self._closing = False
         self._displayed_tab = None
+        self._recently_closed = []
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
@@ -68,6 +69,8 @@ class BrowserWindow(QMainWindow):
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
         self.tabs.tabBar().setAccessibleName("Tabs")
+        self.tabs.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tabs.tabBar().customContextMenuRequested.connect(self.tab_menu)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.refresh)
         self.setCentralWidget(self.tabs)
@@ -90,10 +93,12 @@ class BrowserWindow(QMainWindow):
         self.new_action = self._action(bar, "+", "New tab", self.new_tab, "Ctrl+T")
         self.customize_action = self._action(bar, "⚙", "Customize", self.customize, "Ctrl+,")
         self.customize_action.setEnabled(not bool(self._preferences_error))
+        self.menu_action = self._action(bar, "☰", "Main menu", self.show_menu, "Alt+M")
         self._shortcut("Ctrl+W", self.close_current_tab)
+        self._shortcut("Ctrl+Shift+T", self.reopen_tab)
         self._shortcut("Ctrl+L", self._focus_address)
         self.apply_preferences()
-        self.new_tab()
+        self.new_tab(self.preferences.startup_url if self.preferences.startup_mode == "specific" else None)
         self.refresh()
         if self._preferences_error:
             self.statusBar().showMessage(self.t("Preferences could not be loaded: {error}", error=self._preferences_error))
@@ -119,12 +124,17 @@ class BrowserWindow(QMainWindow):
         if not self.profile:
             self.statusBar().showMessage(self.t("No writable application data location is available."))
             return
-        tab = BrowserTab(self._dll_path, self.profile, url, self.tabs)
+        tab = BrowserTab(self._dll_path, self.profile, url, self.store, self.preferences.language, self.tabs)
+        tab.shortcuts_changed.connect(self.refresh_shortcuts)
         tab.changed.connect(lambda t=tab: self.tab_changed(t))
         tab.visited.connect(self.save_visit)
         index = self.tabs.addTab(tab, "New tab")
         self.tabs.setCurrentIndex(index)
         self.refresh()
+
+    def refresh_shortcuts(self):
+        for index in range(self.tabs.count()):
+            self.tabs.widget(index).home_page.refresh_shortcuts()
 
     def close_current_tab(self):
         self.close_tab(self.tabs.currentIndex())
@@ -132,12 +142,40 @@ class BrowserWindow(QMainWindow):
     def close_tab(self, index):
         tab = self.tabs.widget(index)
         if tab is None: return
+        if not self._closing:
+            self._recently_closed.append(tab.url or None)
+            self._recently_closed = self._recently_closed[-10:]
         tab.shutdown()
         self.tabs.removeTab(index)
         tab.deleteLater()
         if not self.tabs.count() and not self._closing:
             self.new_tab()
         self.refresh()
+
+    def reopen_tab(self):
+        if self._recently_closed:
+            self.new_tab(self._recently_closed.pop())
+
+    def tab_menu(self, position):
+        bar = self.tabs.tabBar()
+        index = bar.tabAt(position)
+        if index < 0: return
+        tab = self.tabs.widget(index)
+        menu = QMenu(self)
+        menu.addAction(self.t("New tab"), self.new_tab)
+        menu.addAction(self.t("Duplicate tab"), lambda: self.new_tab(tab.url or None))
+        reopen = menu.addAction(self.t("Reopen closed tab"), self.reopen_tab)
+        reopen.setEnabled(bool(self._recently_closed))
+        menu.addSeparator()
+        others = menu.addAction(self.t("Close other tabs"), lambda: self.close_other_tabs(tab))
+        others.setEnabled(self.tabs.count() > 1)
+        menu.addAction(self.t("Close tab"), lambda: self.close_tab(self.tabs.indexOf(tab)))
+        menu.exec(bar.mapToGlobal(position))
+
+    def close_other_tabs(self, keep):
+        for index in range(self.tabs.count() - 1, -1, -1):
+            if self.tabs.widget(index) is not keep:
+                self.close_tab(index)
 
     def tab_changed(self, tab):
         index = self.tabs.indexOf(tab)
@@ -188,7 +226,9 @@ class BrowserWindow(QMainWindow):
         tab = self.current()
         if tab: tab.run(method, *args)
 
-    def home(self): self.run("navigate", HOME)
+    def home(self):
+        tab = self.current()
+        if tab: tab.show_home()
     def back(self): self.run("back")
     def forward(self): self.run("forward")
     def reload(self): self.run("reload")
@@ -212,6 +252,24 @@ class BrowserWindow(QMainWindow):
 
     def bookmarks(self): self.open_library("bookmarks")
     def history(self): self.open_library("history")
+
+    def show_menu(self):
+        menu = QMenu(self)
+        menu.addAction(self.t("New tab"), self.new_tab)
+        reopen = menu.addAction(self.t("Reopen closed tab"), self.reopen_tab)
+        reopen.setEnabled(bool(self._recently_closed))
+        menu.addSeparator()
+        bookmarks = menu.addAction(self.t("Bookmarks"), self.bookmarks); bookmarks.setEnabled(bool(self.store))
+        history = menu.addAction(self.t("History"), self.history); history.setEnabled(bool(self.store))
+        settings = menu.addAction(self.t("Customize"), self.customize); settings.setEnabled(not bool(self._preferences_error))
+        menu.addSeparator()
+        menu.addAction(self.t("About Parware"), self.about)
+        button = self.bar.widgetForAction(self.menu_action)
+        if button: menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+
+    def about(self):
+        QMessageBox.information(self, self.t("About Parware"),
+            self.t("Parware 1.15.7\nInterface: PySide6 / Qt {version}\nEngine: Microsoft Edge WebView2 (runtime required)\nThis development build is not yet verified on Windows.", version=qVersion()))
 
     def t(self, text, **kwargs):
         return tr(self.preferences.language, text, **kwargs)
@@ -258,7 +316,7 @@ class BrowserWindow(QMainWindow):
                 (self.reload_action, "Reload", "Ctrl+R"), (self.home_action, "Home", "Alt+Home"),
                 (self.bookmark_action, "Bookmark current page", "Ctrl+D"), (self.library_action, "Manage bookmarks", "Ctrl+Shift+B"),
                 (self.history_action, "Browsing history", "Ctrl+H"), (self.new_action, "New tab", "Ctrl+T"),
-                (self.customize_action, "Customize", "Ctrl+,")):
+                (self.customize_action, "Customize", "Ctrl+,"), (self.menu_action, "Main menu", "Alt+M")):
             action.setToolTip(f"{self.t(name)} ({shortcut})")
             action.setStatusTip(self.t(name))
             button = self.bar.widgetForAction(action)
@@ -266,7 +324,10 @@ class BrowserWindow(QMainWindow):
         self.tabs.tabBar().setAccessibleName(self.t("Tabs"))
         self.address.setPlaceholderText(self.t("Search or enter a web address"))
         self.address.setAccessibleName(self.t("Address and search"))
-        for index in range(self.tabs.count()): self.tab_changed(self.tabs.widget(index))
+        for index in range(self.tabs.count()):
+            tab = self.tabs.widget(index)
+            tab.home_page.retranslate(p.language)
+            self.tab_changed(tab)
         self.refresh()
 
     def closeEvent(self, event):
