@@ -1,0 +1,19 @@
+#pragma once
+#include <windows.h>
+
+// All calls and callbacks must occur on the Qt GUI (STA) thread. Strings passed
+// to callbacks are borrowed and valid only for the duration of the callback.
+extern "C" {
+typedef void (__cdecl *ParwareCallback)(void* context, int event, const wchar_t* text, int value);
+// Events: 1 ready; 2 source changed; 3 navigation completed (value=success);
+// 4 error (value=HRESULT or WebView2 navigation error); 5 history state
+// (value bit 0=back, bit 1=forward).
+__declspec(dllexport) HRESULT __cdecl pw_initialize();
+__declspec(dllexport) HRESULT __cdecl pw_create(HWND parent, const wchar_t* profile, ParwareCallback callback, void* context, void** result);
+__declspec(dllexport) void __cdecl pw_destroy(void* handle);
+__declspec(dllexport) HRESULT __cdecl pw_resize(void* handle, int width, int height);
+__declspec(dllexport) HRESULT __cdecl pw_navigate(void* handle, const wchar_t* url);
+__declspec(dllexport) HRESULT __cdecl pw_back(void* handle);
+__declspec(dllexport) HRESULT __cdecl pw_forward(void* handle);
+__declspec(dllexport) HRESULT __cdecl pw_reload(void* handle);
+}

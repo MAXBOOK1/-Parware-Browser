@@ -1,0 +1,2 @@
+# Qt Core, Gui and Widgets; no QtWebEngine dependency.
+PySide6-Essentials>=6.8,<7

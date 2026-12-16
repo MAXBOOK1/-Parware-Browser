@@ -1,0 +1,80 @@
+"""ctypes binding to the native WebView2 bridge; used on the Qt GUI thread only."""
+import ctypes
+import os
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+EVENT_CALLBACK = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_int)
+HRESULT = ctypes.c_int32
+
+
+class BridgeError(RuntimeError):
+    pass
+
+
+def check_hresult(value: int, operation: str) -> None:
+    if value < 0:
+        raise BridgeError(f"{operation} failed (HRESULT 0x{value & 0xffffffff:08X}).")
+
+
+class WebViewBridge(QObject):
+    ready = Signal()
+    source_changed = Signal(str)
+    navigation_completed = Signal(bool)
+    error = Signal(str)
+    history_changed = Signal(bool, bool)
+
+    def __init__(self, parent_hwnd: int, profile: Path, dll_path: Path, parent=None):
+        super().__init__(parent)
+        if os.name != "nt":
+            raise BridgeError("The WebView2 bridge requires Windows.")
+        try:
+            self._dll = ctypes.CDLL(str(dll_path))
+        except OSError as exc:
+            raise BridgeError(f"Cannot load native WebView2 bridge at {dll_path}: {exc}") from exc
+        self._configure()
+        self._handle = ctypes.c_void_p()
+        self._callback = EVENT_CALLBACK(self._dispatch)
+        check_hresult(self._dll.pw_initialize(), "COM initialization (GUI thread must be STA)")
+        profile.mkdir(parents=True, exist_ok=True)
+        check_hresult(self._dll.pw_create(ctypes.c_void_p(parent_hwnd), str(profile), self._callback, None, ctypes.byref(self._handle)), "WebView2 initialization")
+
+    def _configure(self):
+        dll = self._dll
+        dll.pw_initialize.argtypes = []; dll.pw_initialize.restype = HRESULT
+        dll.pw_create.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, EVENT_CALLBACK, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        dll.pw_create.restype = HRESULT
+        dll.pw_destroy.argtypes = [ctypes.c_void_p]; dll.pw_destroy.restype = None
+        dll.pw_resize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_resize.restype = HRESULT
+        dll.pw_navigate.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]; dll.pw_navigate.restype = HRESULT
+        for name in ("pw_back", "pw_forward", "pw_reload"):
+            func = getattr(dll, name); func.argtypes = [ctypes.c_void_p]; func.restype = HRESULT
+
+    def _dispatch(self, _context, event, text, value):
+        if event == 1:
+            self.ready.emit()
+        elif event == 2:
+            self.source_changed.emit(text or "")
+        elif event == 3:
+            self.navigation_completed.emit(bool(value))
+        elif event == 4:
+            self.error.emit(f"{text} (code 0x{value & 0xffffffff:08X})")
+        elif event == 5:
+            self.history_changed.emit(bool(value & 1), bool(value & 2))
+
+    def _call(self, name, *args):
+        if not self._handle:
+            raise BridgeError("WebView2 has been closed.")
+        check_hresult(getattr(self._dll, "pw_" + name)(self._handle, *args), name)
+
+    def navigate(self, url): self._call("navigate", url)
+    def back(self): self._call("back")
+    def forward(self): self._call("forward")
+    def reload(self): self._call("reload")
+    def resize(self, width, height): self._call("resize", width, height)
+
+    def close(self):
+        if self._handle:
+            self._dll.pw_destroy(self._handle)
+            self._handle = ctypes.c_void_p()

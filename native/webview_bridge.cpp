@@ -1,0 +1,126 @@
+#include "webview_bridge.h"
+#include <WebView2.h>
+#include <wrl.h>
+#include <memory>
+#include <new>
+#include <string>
+
+using Microsoft::WRL::Callback;
+using Microsoft::WRL::ComPtr;
+
+namespace {
+struct View {
+    HWND child = nullptr;
+    ParwareCallback callback = nullptr;
+    void* context = nullptr;
+    bool closed = false;
+    ComPtr<ICoreWebView2Environment> environment;
+    ComPtr<ICoreWebView2Controller> controller;
+    ComPtr<ICoreWebView2> webview;
+    EventRegistrationToken source_token{}, navigation_token{}, history_token{};
+    bool source_registered = false, navigation_registered = false, history_registered = false;
+    void emit(int event, const wchar_t* text = L"", int value = 0) {
+        if (!closed && callback) callback(context, event, text, value);
+    }
+    void error(const wchar_t* text, HRESULT code) { emit(4, text, static_cast<int>(code)); }
+    void history() {
+        if (!webview) return;
+        BOOL back = FALSE, forward = FALSE;
+        webview->get_CanGoBack(&back);
+        webview->get_CanGoForward(&forward);
+        emit(5, L"", (back ? 1 : 0) | (forward ? 2 : 0));
+    }
+    void close() {
+        if (closed) return;
+        closed = true;
+        if (webview) {
+            if (source_registered) webview->remove_SourceChanged(source_token);
+            if (navigation_registered) webview->remove_NavigationCompleted(navigation_token);
+            if (history_registered) webview->remove_HistoryChanged(history_token);
+        }
+        if (controller) controller->Close();
+        webview.Reset(); controller.Reset(); environment.Reset();
+        if (child) DestroyWindow(child);
+        child = nullptr;
+    }
+    ~View() { close(); }
+};
+using Handle = std::shared_ptr<View>;
+View* get(void* handle) { return handle ? static_cast<Handle*>(handle)->get() : nullptr; }
+HRESULT ready(View* view) { return view && !view->closed && view->webview ? S_OK : E_PENDING; }
+void attach(const Handle& v) {
+    HRESULT hr = v->webview->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>(
+        [v](ICoreWebView2* sender, ICoreWebView2SourceChangedEventArgs*) -> HRESULT {
+            if (v->closed) return S_OK;
+            LPWSTR source = nullptr;
+            if (SUCCEEDED(sender->get_Source(&source)) && source) { v->emit(2, source); CoTaskMemFree(source); }
+            return S_OK;
+        }).Get(), &v->source_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to source changes", hr); return; }
+    v->source_registered = true;
+    hr = v->webview->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
+        [v](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+            if (v->closed) return S_OK;
+            BOOL success = FALSE; args->get_IsSuccess(&success);
+            if (!success) { COREWEBVIEW2_WEB_ERROR_STATUS status{}; args->get_WebErrorStatus(&status); v->emit(4, L"Navigation failed", static_cast<int>(status)); }
+            v->emit(3, L"", success ? 1 : 0); v->history(); return S_OK;
+        }).Get(), &v->navigation_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to navigation events", hr); return; }
+    v->navigation_registered = true;
+    hr = v->webview->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
+        [v](ICoreWebView2*, IUnknown*) -> HRESULT { if (!v->closed) v->history(); return S_OK; }).Get(), &v->history_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to history events", hr); return; }
+    v->history_registered = true;
+    v->emit(1); v->history();
+}
+}
+
+extern "C" HRESULT __cdecl pw_initialize() {
+    // Qt's GUI thread must be STA. S_FALSE is success if already initialized.
+    return CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+}
+extern "C" HRESULT __cdecl pw_create(HWND parent, const wchar_t* profile, ParwareCallback callback, void* context, void** result) {
+    if (!parent || !profile || !callback || !result) return E_INVALIDARG;
+    *result = nullptr;
+    try {
+        auto v = std::make_shared<View>();
+        v->callback = callback; v->context = context;
+        RECT rect{}; GetClientRect(parent, &rect);
+        v->child = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                                   0, 0, rect.right, rect.bottom, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!v->child) return HRESULT_FROM_WIN32(GetLastError());
+        auto handle = std::make_unique<Handle>(v);
+        HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, profile, nullptr,
+            Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+                [v](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
+                    if (v->closed) return S_OK;
+                    if (FAILED(result) || !environment) { v->error(L"WebView2 environment initialization failed", FAILED(result) ? result : E_FAIL); return S_OK; }
+                    v->environment = environment;
+                    HRESULT hr = environment->CreateCoreWebView2Controller(v->child,
+                        Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                            [v](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
+                                if (v->closed) { if (controller) controller->Close(); return S_OK; }
+                                if (FAILED(result) || !controller) { v->error(L"WebView2 controller initialization failed", FAILED(result) ? result : E_FAIL); return S_OK; }
+                                v->controller = controller;
+                                HRESULT hr = controller->get_CoreWebView2(&v->webview);
+                                if (FAILED(hr) || !v->webview) { v->error(L"Could not obtain WebView2", FAILED(hr) ? hr : E_FAIL); return S_OK; }
+                                RECT bounds{}; GetClientRect(v->child, &bounds); controller->put_Bounds(bounds);
+                                attach(v); return S_OK;
+                            }).Get());
+                    if (FAILED(hr)) v->error(L"Could not start WebView2 controller", hr);
+                    return S_OK;
+                }).Get());
+        if (FAILED(hr)) return hr;
+        *result = handle.release(); return S_OK;
+    } catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+}
+extern "C" void __cdecl pw_destroy(void* handle) { if (handle) { auto h = static_cast<Handle*>(handle); (*h)->close(); delete h; } }
+extern "C" HRESULT __cdecl pw_resize(void* handle, int width, int height) {
+    auto v = get(handle); if (!v || v->closed || width < 0 || height < 0) return E_INVALIDARG;
+    if (!SetWindowPos(v->child, nullptr, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE)) return HRESULT_FROM_WIN32(GetLastError());
+    if (v->controller) { RECT rect{0, 0, width, height}; return v->controller->put_Bounds(rect); } return S_OK;
+}
+extern "C" HRESULT __cdecl pw_navigate(void* handle, const wchar_t* url) { auto v = get(handle); if (!url) return E_INVALIDARG; auto hr = ready(v); return FAILED(hr) ? hr : v->webview->Navigate(url); }
+extern "C" HRESULT __cdecl pw_back(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->GoBack(); }
+extern "C" HRESULT __cdecl pw_forward(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->GoForward(); }
+extern "C" HRESULT __cdecl pw_reload(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->Reload(); }

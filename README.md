@@ -1,3 +1,8 @@
+> **1.15.7 status:** A minimal PySide6/WebView2 browser shell and Windows native
+> bridge source are present but have not been compiled or runtime-tested on Windows.
+> See [build and test instructions](docs/1.15.7-development-status.md). The legacy
+> 0.12.0 description below does not describe the current implementation.
+
 # 🛡️ Parware Browser
 ### Privacy. Freedom. Control.
 
