@@ -96,3 +96,20 @@ Use an isolated Windows test account and profile; do not use real private data.
 - [ ] Test website PiP and OS media keys separately; neither is a Parware feature.
 - [ ] Do not report Cast/AirPlay or discovery support until a supported sender
       implementation has been verified against actual receiver hardware.
+
+## Opt-in real WebView2 smoke test
+
+After building and copying the Release DLL as described in the audit, run this
+**separately** from unit tests in an interactive Windows desktop session:
+
+```bat
+set PARWARE_RUN_WEBVIEW2_TESTS=1
+python -m unittest discover -s integration_tests -v
+```
+
+It creates a visible native Qt host, initializes the actual bridge, navigates to
+an ephemeral loopback fixture, and closes the controller twice. This is a smoke
+test only: it does not test process teardown, resource leaks, session restore,
+media, downloads, permissions, PiP or casting. A skip is not a pass. It has not
+been executed on Windows in this environment. Do not set `QT_QPA_PLATFORM` to
+`offscreen` for it; use the manual checklist for the remaining checks.
