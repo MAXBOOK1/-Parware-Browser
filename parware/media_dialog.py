@@ -87,7 +87,7 @@ class MediaDialog(QDialog):
                 s = self.snapshot
                 position = "unknown" if s.position is None else f"{s.position:.0f}s"
                 duration = "unknown" if s.duration is None else f"{s.duration:.0f}s"
-                self.info.setText(f"Page: {s.title or '(untitled)'}\n{'Paused' if s.paused else 'Playing'} · {position} / {duration}\nVolume: {s.volume:.0%}{' · media element muted' if s.muted else ''}")
+                self.info.setText(f"Page: {s.title or '(untitled)'}\n{self.window.t('Paused' if s.paused else 'Not paused')} · {position} / {duration}\nVolume: {s.volume:.0%}{' · media element muted' if s.muted else ''}")
                 self.status.setText(self.window.t("Play requested; playback may be blocked. Refresh to check." if command == "play" else "State read from the page. Refresh for updates."))
             except ValueError as exc:
                 self.snapshot = None

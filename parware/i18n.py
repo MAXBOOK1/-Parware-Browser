@@ -49,7 +49,7 @@ AR = {
     "HTTP or HTTPS URL:": "عنوان HTTP أو HTTPS:", "Delete bookmark": "حذف الإشارة المرجعية",
     "Delete ‘{title}’?": "هل تريد حذف «{title}»؟", "Bookmark added": "أُضيفت الإشارة المرجعية",
     "Could not add bookmark: {error}": "تعذرت إضافة الإشارة المرجعية: {error}",
-    "Media controls": "عناصر التحكم بالوسائط", "Refresh": "تحديث", "Play": "تشغيل", "Pause": "إيقاف مؤقت",
+    "Media controls": "عناصر التحكم بالوسائط", "Refresh": "تحديث", "Play": "تشغيل", "Pause": "إيقاف مؤقت", "Paused": "متوقف مؤقتاً", "Not paused": "غير متوقف مؤقتاً",
     "Volume −": "خفض الصوت", "Volume +": "رفع الصوت",
     "Current tab · one top-level audio or video element only. Embedded frames and multiple players are not supported.": "علامة التبويب الحالية · عنصر صوت أو فيديو رئيسي واحد فقط. الإطارات المضمنة والمشغلات المتعددة غير مدعومة.",
     "Refresh to inspect the current page.": "حدّث لفحص الصفحة الحالية.",

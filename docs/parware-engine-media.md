@@ -61,10 +61,12 @@ The dialog shows page title (not media metadata), position, duration, playback
 and element volume as reported by the page, and offers play/pause, ten-second
 seek and volume steps. Values are untrusted and validated; unavailable or
 multiple elements are reported rather than guessed. Scripts check the page URL
-and document time origin, and stale callbacks are discarded on tab/navigation
+document time origin and media source, and stale callbacks are discarded on tab/navigation
 changes. Play is a request, not a guarantee: autoplay policy or the site may
 reject it. Refresh explicitly to see later changes. DOM state can be influenced
-by the page and cannot be independently authenticated. Cross-origin frames,
+by the page and cannot be independently authenticated. The media source URL is
+kept only in the dialog snapshot to guard commands; it is not displayed or
+persisted. “Not paused” does not guarantee audio or video is advancing. Cross-origin frames,
 shadow DOM, multiple elements, Web Audio players, protected/custom players and
 media-session metadata are not supported. No DRM restrictions are bypassed.
 
