@@ -1,10 +1,13 @@
 """Settings center backed by the browser's single validated preference store."""
-from PySide6.QtCore import Qt
+import logging
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout,
                                QFontComboBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+from .engine.diagnostics import probe_evergreen
 from .i18n import tr
 from .preferences import Preferences
 
@@ -35,10 +38,35 @@ CATEGORY_FIELDS = {
 }
 
 
+log = logging.getLogger(__name__)
+
+
+class RuntimeProbeSignals(QObject):
+    result = Signal(str)
+
+
+class RuntimeProbe(QRunnable):
+    """Run the read-only registry lookup off the GUI thread."""
+    def __init__(self):
+        super().__init__()
+        self.signals = RuntimeProbeSignals()
+
+    def run(self):
+        try:
+            status = probe_evergreen()
+            version = f"Version: {status.version}\n" if status.version else "Version: unavailable\n"
+            detail = version + status.detail
+        except Exception:
+            log.exception("Runtime registration probe failed")
+            detail = "Version: unavailable\nRuntime registration probe failed."
+        self.signals.result.emit(detail)
+
+
 class CustomizationDialog(QDialog):
     def __init__(self, window):
         super().__init__(window)
         self.browser_window = window
+        self._runtime_diagnostic = "Checking Evergreen registration…"
         self.setMinimumSize(650, 440)
         self.resize(950, 680)
         self.setLayoutDirection(window.layoutDirection())
@@ -87,6 +115,9 @@ class CustomizationDialog(QDialog):
         self.close_button = QPushButton(self); self.close_button.clicked.connect(self.accept); bottom.addWidget(self.close_button)
         self.sidebar.currentRowChanged.connect(self.update_reset_state)
         self.retranslate(); self.sync(); self.sidebar.setCurrentRow(0)
+        probe = RuntimeProbe()
+        probe.signals.result.connect(self.on_runtime_probe)
+        QThreadPool.globalInstance().start(probe)
 
     def _combo(self, key, category):
         combo = QComboBox(self); self.combos[key] = combo
@@ -167,6 +198,11 @@ class CustomizationDialog(QDialog):
         self.reset_section.setText(self.t("Reset section")); self.reset.setText(self.t("Restore default settings")); self.close_button.setText(self.t("Close"))
         self.filter_categories(self.search.text())
 
+    @Slot(str)
+    def on_runtime_probe(self, diagnostic):
+        self._runtime_diagnostic = diagnostic
+        self.descriptions["engine"].setText(self.engine_description())
+
     def engine_description(self):
         from .engine import ARCHITECTURE_VERSION
         tab = self.browser_window.tabs.currentWidget()
@@ -178,7 +214,7 @@ class CustomizationDialog(QDialog):
             status = "No active controller"
         return (f"Parware Engine · architecture {ARCHITECTURE_VERSION}\n"
                 "Rendering runtime: Microsoft Edge WebView2 (not a Parware renderer)\n"
-                "Runtime version and installation availability: not queried\n"
+                f"{self._runtime_diagnostic}\n"
                 f"Native bridge: {status}\n"
                 "A ready controller is not a full runtime health check.")
 

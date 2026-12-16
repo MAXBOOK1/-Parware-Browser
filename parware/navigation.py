@@ -1,6 +1,8 @@
 """Track overlapping top-level navigations by WebView2 navigation ID."""
 from dataclasses import dataclass
 
+from .engine.network import navigation_failure
+
 
 @dataclass
 class NavigationState:
@@ -16,7 +18,8 @@ class NavigationState:
     def fail(self, navigation_id: str, code: int) -> bool:
         if not self.loading or navigation_id != self.navigation_id:
             return False
-        self.message = f"Navigation failed (WebView2 error {code})."
+        failure = navigation_failure(code)
+        self.message = f"{failure.description} (WebView2 error {code})."
         return True
 
     def complete(self, navigation_id: str, success: bool) -> bool:

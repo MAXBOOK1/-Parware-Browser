@@ -11,14 +11,14 @@ The current implementation is an incremental boundary, not a completed engine:
 | Area | Current implementation / ownership | Status and replacement boundary |
 | --- | --- | --- |
 | Core | Parware `engine.core.Engine` owns shutdown callbacks in reverse order; `__main__` owns window shutdown. Python logging | Implemented for app shutdown; initialization and dependency management still live in the entry point and window. Errors are logged; callbacks continue after a failure. |
-| Runtime | Parware `engine.runtime.Controller` protocol and injectable `Runtime` factory; `BrowserTab` creates its controller through it | Partially separated. Default adapter is `bridge.WebViewBridge`, with Qt signals, bridge errors and native HWND still visible in the tab. Runtime detection/version are not implemented. Replacing the runtime needs an adapter for these semantics. |
+| Runtime | Parware `engine.runtime.Controller` protocol and injectable `Runtime` factory; `BrowserTab` creates its controller through it | Partially separated. Default adapter is `bridge.WebViewBridge`, with Qt signals, bridge errors and native HWND still visible in the tab. Settings performs a best-effort asynchronous Evergreen registry probe, not a runtime load test; fixed-version runtime detection is not implemented. Replacing the runtime needs an adapter for these semantics. |
 | Navigation | Parware `address.py`, `navigation.py` and per-tab event handling | Implemented for address/search, loading IDs, history navigation, errors, stop/reload; WebView2 error codes and redirects remain runtime-specific. |
 | Tabs | Parware `tab.py`, `window.py`, `session.py` | Owns one native controller per tab, closes it on disposal, saves opt-in URL snapshots. Native ownership remains Windows/WebView2-dependent. |
-| Network | WebView2 handles requests | Request monitoring, app-owned proxy configuration and connection diagnostics are not implemented. |
+| Network | WebView2 handles requests; Parware classifies top-level navigation error codes | Event-derived error diagnostics only, not an active connectivity probe. Request monitoring and app-owned proxy configuration are not implemented. |
 | Security | WebView2/Windows defaults; Parware validates saved URLs | No site permission manager, tracking-protection policy, website-data clearing, or app-owned permission storage. Not a complete security layer. |
 | Storage | Parware `preferences.py`, `session.py`, `storage.py` | Preferences, URL sessions, bookmarks and history implemented; per-site settings and download metadata not implemented. WebView2 owns website data separately. |
 | Media | WebView2 and website media controls | Parware-owned state, playback controls, PiP integration and system media integration are not implemented. |
-| Diagnostics | Existing logs, error/status signals and settings information | Current tab readiness is shown, not a complete health check. No runtime version probe or performance/resource metrics. |
+| Diagnostics | Existing logs, error/status signals and settings information | Current tab readiness and best-effort Evergreen registry version are shown, not a complete health check. No performance/resource metrics. |
 
 The Qt GUI thread owns WebView2 operations. Callbacks are queued until signals
 are connected; tab shutdown closes the controller. Qt's event loop and native
@@ -101,3 +101,21 @@ WebView2 integration suite yet. Follow the build and runtime steps in
 Windows x64 C++ build, SDK linking, runtime version, real navigation, media,
 PiP, media keys, downloads, permissions, cleanup and any casting to hardware are
 all outstanding. No claim of production readiness is made.
+
+## Runtime and network diagnostics details
+
+The Engine settings page queries the WebView2 Evergreen client registration in
+the current-user and local-machine registry views using a background Qt worker.
+A valid registered version means only that a registry entry exists; it does not
+prove the runtime DLL can load or initialize. An inaccessible or malformed entry
+is reported as unknown; absent Evergreen registration does not rule out a fixed
+version runtime. The page's controller status reflects the selected tab when
+the page is refreshed and is not a comprehensive health check. Version probing
+and the settings UI have not been tested on Windows.
+
+The network diagnostic translates the runtime's reported top-level navigation
+error code into a short description (including certificate, DNS, timeout and
+proxy authentication cases), retaining the original numeric code. This follows
+[Microsoft's error-status reference](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2weberrorstatus?view=webview2-winrt-1.0.2903.40).
+It performs no network requests, cannot diagnose overall connectivity, and does
+not override TLS decisions. Actual WebView2 event delivery remains unverified.

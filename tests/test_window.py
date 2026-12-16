@@ -142,6 +142,19 @@ class WindowTests(unittest.TestCase):
         finally:
             other.close()
 
+    def test_engine_page_reports_controller_and_probe_without_claiming_health(self):
+        dialog = CustomizationDialog(self.window)
+        try:
+            dialog.on_runtime_probe("Version: 130.0.1.2\nRegistration found; runtime load not tested.")
+            text = dialog.descriptions["engine"].text()
+            self.assertIn("130.0.1.2", text)
+            self.assertIn("not tested", text)
+            self.assertIn("not ready", text)
+            self.bridge.ready.emit()
+            self.assertIn("controller ready", dialog.engine_description())
+        finally:
+            dialog.close()
+
     def test_customization_controls_and_failed_save(self):
         dialog = CustomizationDialog(self.window)
         try:

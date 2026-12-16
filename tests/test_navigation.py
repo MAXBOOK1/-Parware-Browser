@@ -1,8 +1,23 @@
 import unittest
 from parware.navigation import NavigationState
+from parware.engine.network import navigation_failure
 
 
 class NavigationTests(unittest.TestCase):
+    def test_runtime_failure_classification_is_not_a_connectivity_probe(self):
+        self.assertEqual(navigation_failure(2).category, "certificate")
+        self.assertEqual(navigation_failure(13).description, "Host name could not be resolved")
+        self.assertEqual(navigation_failure(14).category, "canceled")
+        self.assertEqual(navigation_failure(18).category, "authentication")
+        self.assertEqual(navigation_failure(999).category, "unknown")
+        state = NavigationState()
+        state.start("1")
+        self.assertTrue(state.fail("1", 13))
+        self.assertIn("Host name could not be resolved", state.message)
+        self.assertIn("error 13", state.message)
+        self.assertTrue(state.complete("1", False))
+        self.assertIn("error 13", state.message)
+
     def test_overlapping_navigation_ignores_old_events(self):
         state = NavigationState()
         state.start("10")
