@@ -80,16 +80,18 @@ Use an isolated Windows test account and profile; do not use real private data.
       Unsupported categories must remain unexposed; never claim blocking works
       until verified against real requests.
 
-## Site data — not integrated yet
+## Site data — implemented in source; not Windows-verified
 
-- [ ] Use `/set-cookie`, then `/check-cookie`, and restart to establish actual
-      WebView2 persistence. Parware's **Clear history** removes its SQLite history
-      only, not WebView2 cookies, cache, or website data. Confirm the interface
-      does not imply otherwise.
-- [ ] Future integration needs SDK/runtime feature detection and asynchronous
-      completion/error handling for the requested WebView2 data kinds. Test
-      cookie, cache and site data separately, time ranges if supported, multiple
-      tabs sharing a profile, open connections, failed clearing and app shutdown.
+- [ ] Use `/set-cookie`, then `/check-cookie`; in Settings → Privacy clear
+      cookies and confirm completion before checking the cookie again. Repeat
+      with disk cache and all site data, multiple tabs and restart. The action
+      affects the shared WebView2 profile; Parware history is separate.
+- [ ] Test missing `ICoreWebView2_13` / `ICoreWebView2Profile2`, initiation and
+      completion failures, tab closure or runtime failure while clearing, and
+      simultaneous attempts. A closed tab may leave the result unknown.
+- [ ] Per-site cookie controls and clearing time ranges are not implemented.
+      Test open connections, callbacks on shutdown and resulting profile state.
+      API requires a compatible WebView2 SDK and runtime; no Windows test has run.
 
 ## Media and casting — not integrated yet
 
@@ -111,7 +113,8 @@ python -m unittest discover -s integration_tests -v
 ```
 
 It creates a visible native Qt host, initializes the actual bridge, navigates to
-an ephemeral loopback fixture, and closes the controller twice. This is a smoke
+an ephemeral loopback fixture, opens the default download dialog, requests a
+cookie clear in a temporary profile, and closes the controller twice. This is a smoke
 test only: it does not test process teardown, resource leaks, session restore,
 media, downloads, permissions, PiP or casting. A skip is not a pass. It has not
 been executed on Windows in this environment. Do not set `QT_QPA_PLATFORM` to

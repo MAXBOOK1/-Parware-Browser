@@ -4,7 +4,7 @@ import logging
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout,
-                               QFontComboBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                               QFontComboBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 from .engine.diagnostics import probe_evergreen
@@ -154,6 +154,10 @@ class CustomizationDialog(QDialog):
         self.descriptions = {}
         for key in ("privacy", "permissions", "downloads", "extensions", "performance", "system", "engine", "media", "about"):
             label = QLabel(self); label.setWordWrap(True); self.pages[key].addWidget(label); self.descriptions[key] = label
+        self.clear_website_button = QPushButton(self)
+        self.clear_website_button.clicked.connect(self.clear_website_data)
+        self.pages["privacy"].addWidget(self.clear_website_button)
+        self.browser_window.website_data_status.connect(self.feedback_website_data)
         self.history_button = QPushButton(self); self.history_button.clicked.connect(self.browser_window.history)
         self.clear_button = QPushButton(self); self.clear_button.clicked.connect(self.browser_window.clear_history_dialog)
         self.bookmarks_button = QPushButton(self); self.bookmarks_button.clicked.connect(self.browser_window.bookmarks)
@@ -182,7 +186,7 @@ class CustomizationDialog(QDialog):
         for key, title in {"back": "Back", "forward": "Forward", "reload": "Reload", "home": "Home", "bookmark": "Bookmark current page", "bookmarks": "Bookmarks", "bookmark_bar": "Bookmark bar", "history": "History"}.items():
             self.checks[key].setText(self.t(title))
         descriptions = {
-            "privacy": "History can be reviewed and removed below. Tracking protection, cookie controls and website data clearing are not implemented.",
+            "privacy": "Parware history is separate from WebView2 website data. Clear cookies, disk cache or site data for the shared WebView2 profile below. Tracking protection and per-site cookie controls are not implemented.",
             "permissions": "Per-site permission management is not implemented. WebView2 defaults apply.",
             "downloads": "Open the WebView2 download dialog from the main menu or with Ctrl+J. A separate Parware download manager is not implemented. Availability depends on the WebView2 runtime.",
             "extensions": "Extension management is not implemented in this WebView2 integration.",
@@ -193,10 +197,26 @@ class CustomizationDialog(QDialog):
             "about": "Parware 1.15.7 · PySide6 / Qt · Microsoft Edge WebView2\nDevelopment build; Windows integration has not been verified.",
         }
         for key, text in descriptions.items(): self.descriptions[key].setText(self.t(text))
+        self.clear_website_button.setText(self.t("Clear WebView2 website data…"))
         self.history_button.setText(self.t("Open history")); self.clear_button.setText(self.t("Clear history"))
         self.bookmarks_button.setText(self.t("Manage bookmarks")); self.startup_save.setText(self.t("Save"))
         self.reset_section.setText(self.t("Reset section")); self.reset.setText(self.t("Restore default settings")); self.close_button.setText(self.t("Close"))
         self.filter_categories(self.search.text())
+
+    def clear_website_data(self):
+        choices = tuple(self.t(text) for text in ("Cookies for all sites", "Disk cache", "All website data, including cookies"))
+        choice, ok = QInputDialog.getItem(self, self.t("Clear WebView2 website data"),
+                                          self.t("Data to clear for all sites"), choices, 0, False)
+        if not ok: return
+        confirm = QMessageBox.question(self, self.t("Clear WebView2 website data"),
+            self.t("Clear {data} for the shared WebView2 profile? This affects all tabs and may sign you out. Parware history is not cleared.", data=choice),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if confirm == QMessageBox.StandardButton.Yes:
+            self.browser_window.clear_website_data(choices.index(choice) + 1)
+
+    @Slot(str)
+    def feedback_website_data(self, message):
+        self.feedback.setText(message)
 
     @Slot(str)
     def on_runtime_probe(self, diagnostic):

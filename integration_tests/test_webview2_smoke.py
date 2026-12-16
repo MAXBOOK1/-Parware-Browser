@@ -88,7 +88,12 @@ class WebView2SmokeTests(unittest.TestCase):
                 self.assertTrue(wait_for(finished), "Timed out navigating")
                 self.assertFalse(errors, f"WebView2 error: {errors}")
                 self.assertTrue(completions[-1][1], f"Navigation failed: {completions}")
-                bridge.open_downloads()  # Actual WebView2 API; visual dialog still needs manual verification.
+                bridge.open_downloads()  # Visual dialog still needs manual verification.
+                clear_results = []
+                bridge.website_data_cleared.connect(clear_results.append)
+                bridge.clear_website_data(1)  # Isolated temporary profile only.
+                self.assertTrue(wait_for(lambda: bool(clear_results)), "Timed out clearing cookies")
+                self.assertGreaterEqual(clear_results[-1], 0, f"Clear failed: {clear_results}")
             finally:
                 if bridge is not None:
                     bridge.close()

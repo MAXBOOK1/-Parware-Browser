@@ -15,6 +15,7 @@ current environment.** Qt WebEngine is not used.
 - Opt-in restoration of top-level tab URLs and selected tab.
 - Per-user profiles through WebView2; native error and process-failure events.
 - Main-menu/Ctrl+J entry for WebView2's own downloads dialog (Windows-unverified).
+- Profile-wide WebView2 cookie, disk-cache and site-data clearing (Windows-unverified).
 
 All browser UI and native integrations still need Windows testing. A custom download manager,
 site permission management, privacy protections, extensions, performance tools

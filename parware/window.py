@@ -39,6 +39,8 @@ class HistoryWrite(QRunnable):
 
 
 class BrowserWindow(QMainWindow):
+    website_data_status = Signal(str)
+
     def __init__(self, dll_path: Path, runtime=None):
         super().__init__()
         self.setWindowTitle("Parware 1.15.7")
@@ -46,6 +48,7 @@ class BrowserWindow(QMainWindow):
         self._dll_path = dll_path
         self._runtime = runtime
         self._closing = False
+        self._clearing_tab = None
         self._displayed_tab = None
         self._recently_closed = []
         self._restoring = True
@@ -155,6 +158,9 @@ class BrowserWindow(QMainWindow):
             return
         tab = BrowserTab(self._dll_path, self.profile, url, self.store, self.preferences.language, self.tabs, runtime=self._runtime)
         tab.shortcuts_changed.connect(self.refresh_shortcuts)
+        tab.website_data_cleared.connect(lambda code, t=tab: self.website_data_finished(t, code))
+        tab.disposed.connect(lambda t=tab: self.website_data_abandoned(t))
+        tab.website_data_interrupted.connect(lambda t=tab: self.website_data_abandoned(t))
         tab.changed.connect(lambda t=tab: self.tab_changed(t))
         tab.visited.connect(self.save_visit)
         index = self.tabs.addTab(tab, "New tab")
@@ -319,6 +325,46 @@ class BrowserWindow(QMainWindow):
 
     def bookmarks(self): self.open_library("bookmarks")
     def history(self): self.open_library("history")
+
+    def clear_website_data(self, kind):
+        tab = self.current()
+        if self._clearing_tab is not None:
+            self.website_data_status.emit("A website-data clear is already in progress.")
+            return False
+        if not tab or not tab.ready or not tab.bridge or tab.closed:
+            self.website_data_status.emit("A ready WebView2 tab is required.")
+            return False
+        if tab.website_clear_uncertain:
+            self.website_data_status.emit("The previous clear result is unknown; use another tab or restart before retrying.")
+            return False
+        self._clearing_tab = tab
+        try:
+            tab.bridge.clear_website_data(kind)
+        except (RuntimeError, OSError, ValueError) as exc:
+            self._clearing_tab = None
+            self.website_data_status.emit(f"Could not start website-data clear: {exc}")
+            return False
+        self.website_data_status.emit("Clearing website data… Keep this tab open until completion.")
+        return True
+
+    def website_data_finished(self, tab, result):
+        if tab is not self._clearing_tab:
+            return
+        self._clearing_tab = None
+        if result < 0:
+            message = f"Website-data clear failed (HRESULT 0x{result & 0xffffffff:08X}); data may be partially cleared."
+        else:
+            message = "Selected WebView2 website data cleared. Parware history was not changed."
+        self.website_data_status.emit(message)
+        self.statusBar().showMessage(message)
+
+    def website_data_abandoned(self, tab):
+        if tab is self._clearing_tab:
+            self._clearing_tab = None
+            tab.website_clear_uncertain = True
+            message = "Tab closed or WebView2 failed before website-data clear completed; the result is unknown."
+            self.website_data_status.emit(message)
+            self.statusBar().showMessage(message)
 
     def open_downloads(self):
         self.run("open_downloads")

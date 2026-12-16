@@ -9,7 +9,8 @@ typedef void (__cdecl *ParwareCallback)(void* context, int event, const wchar_t*
 // 4 initialization error (value=HRESULT); 5 history state
 // (value bit 0=back, bit 1=forward); 6 navigation started (text=id);
 // 3 navigation completed (text=id, value=success); 7 title changed;
-// 8 navigation error (text=id, value=WebErrorStatus); 9 process failure (value=kind).
+// 8 navigation error (text=id, value=WebErrorStatus); 9 process failure (value=kind);
+// 10 website-data clear completion (value=HRESULT).
 __declspec(dllexport) HRESULT __cdecl pw_initialize();
 __declspec(dllexport) HRESULT __cdecl pw_create(HWND parent, const wchar_t* profile, ParwareCallback callback, void* context, void** result);
 __declspec(dllexport) void __cdecl pw_destroy(void* handle);
@@ -21,4 +22,6 @@ __declspec(dllexport) HRESULT __cdecl pw_reload(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_stop(void* handle);
 // Opens WebView2's own download dialog (requires ICoreWebView2_9).
 __declspec(dllexport) HRESULT __cdecl pw_open_downloads(void* handle);
+// kind: 1 cookies, 2 disk cache, 3 all site data. Completion via event 10.
+__declspec(dllexport) HRESULT __cdecl pw_clear_website_data(void* handle, int kind);
 }

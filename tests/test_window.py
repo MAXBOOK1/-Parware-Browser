@@ -26,6 +26,7 @@ if QApplication:
         navigation_error = Signal(str, int)
         history_changed = Signal(bool, bool)
         process_failed = Signal(int)
+        website_data_cleared = Signal(int)
         error = Signal(str)
         def __init__(self, *_args):
             super().__init__(); self.calls = []; self.closed = False
@@ -36,6 +37,7 @@ if QApplication:
         def reload(self): self.calls.append(("reload",))
         def stop(self): self.calls.append(("stop",))
         def open_downloads(self): self.calls.append(("open_downloads",))
+        def clear_website_data(self, kind): self.calls.append(("clear_website_data", kind))
         def resize(self, width, height): self.calls.append(("resize", width, height))
         def close(self): self.closed = True
 
@@ -62,6 +64,22 @@ class WindowTests(unittest.TestCase):
         self.window.pool.waitForDone()
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+
+    def test_website_data_clearing_completion_failure_and_abandoned(self):
+        self.bridge.ready.emit()
+        messages = []
+        self.window.website_data_status.connect(messages.append)
+        self.assertTrue(self.window.clear_website_data(1))
+        self.assertIn(("clear_website_data", 1), self.bridge.calls)
+        self.assertFalse(self.window.clear_website_data(2))
+        self.bridge.website_data_cleared.emit(-1)
+        self.assertIn("failed", messages[-1])
+        self.assertTrue(self.window.clear_website_data(3))
+        self.bridge.website_data_cleared.emit(0)
+        self.assertIn("cleared", messages[-1])
+        self.assertTrue(self.window.clear_website_data(2))
+        self.window.close_current_tab()
+        self.assertIn("unknown", messages[-1])
 
     def test_download_dialog_uses_active_controller_and_reveals_host(self):
         self.bridge.ready.emit()

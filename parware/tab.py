@@ -12,6 +12,9 @@ class BrowserTab(QWidget):
     changed = Signal()
     visited = Signal(str, str)
     shortcuts_changed = Signal()
+    website_data_cleared = Signal(int)
+    disposed = Signal()
+    website_data_interrupted = Signal()
 
     def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None, runtime=None):
         super().__init__(parent)
@@ -25,6 +28,7 @@ class BrowserTab(QWidget):
         self._title = "New tab"
         self.message = "Starting WebView2…"
         self.closed = False
+        self.website_clear_uncertain = False
         self._forward_home = False
         self.stack = QStackedLayout(self); self.stack.setContentsMargins(0, 0, 0, 0)
         self.home_page = HomePage(store, language, self)
@@ -68,6 +72,7 @@ class BrowserTab(QWidget):
             self.bridge.navigation_error.connect(self.on_navigation_error)
             self.bridge.history_changed.connect(self.on_history)
             self.bridge.process_failed.connect(self.on_process_failed)
+            self.bridge.website_data_cleared.connect(self.website_data_cleared.emit)
             self.bridge.activate()
         except (BridgeError, OSError, RuntimeError) as exc:
             if self.bridge:
@@ -125,6 +130,7 @@ class BrowserTab(QWidget):
         self.changed.emit()
 
     def on_process_failed(self, kind):
+        self.website_data_interrupted.emit()
         self.navigation.loading = False
         self.navigation.navigation_id = None
         if kind == 0:
@@ -185,4 +191,5 @@ class BrowserTab(QWidget):
     def shutdown(self):
         if not self.closed:
             self.closed = True
+            self.disposed.emit()
             if self.bridge: self.bridge.close()

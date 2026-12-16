@@ -170,3 +170,33 @@ extern "C" HRESULT __cdecl pw_open_downloads(void* handle) {
     if (FAILED(hr)) return hr;
     return extended->OpenDefaultDownloadDialog();
 }
+
+extern "C" HRESULT __cdecl pw_clear_website_data(void* handle, int kind) {
+    if (!handle) return E_INVALIDARG;
+    Handle v = *static_cast<Handle*>(handle);
+    auto hr = ready(v.get());
+    if (FAILED(hr)) return hr;
+    COREWEBVIEW2_BROWSING_DATA_KINDS data;
+    switch (kind) {
+        case 1: data = COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES; break;
+        case 2: data = COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE; break;
+        case 3: data = COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_SITE; break;
+        default: return E_INVALIDARG;
+    }
+    ComPtr<ICoreWebView2_13> webview13;
+    hr = v->webview.As(&webview13);
+    if (FAILED(hr)) return hr;
+    ComPtr<ICoreWebView2Profile> profile;
+    hr = webview13->get_Profile(&profile);
+    if (FAILED(hr)) return hr;
+    if (!profile) return E_FAIL;
+    ComPtr<ICoreWebView2Profile2> profile2;
+    hr = profile.As(&profile2);
+    if (FAILED(hr)) return hr;
+    return profile2->ClearBrowsingData(data,
+        Callback<ICoreWebView2ClearBrowsingDataCompletedHandler>(
+            [v](HRESULT result) -> HRESULT {
+                v->emit(10, L"", static_cast<int>(result));
+                return S_OK;
+            }).Get());
+}

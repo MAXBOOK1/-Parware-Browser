@@ -32,6 +32,7 @@ class WebViewBridge(QObject):
     navigation_error = Signal(str, int)
     title_changed = Signal(str)
     process_failed = Signal(int)
+    website_data_cleared = Signal(int)
     error = Signal(str)
     history_changed = Signal(bool, bool)
 
@@ -76,6 +77,7 @@ class WebViewBridge(QObject):
         dll.pw_create.restype = HRESULT
         dll.pw_destroy.argtypes = [ctypes.c_void_p]; dll.pw_destroy.restype = None
         dll.pw_resize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_resize.restype = HRESULT
+        dll.pw_clear_website_data.argtypes = [ctypes.c_void_p, ctypes.c_int]; dll.pw_clear_website_data.restype = HRESULT
         dll.pw_navigate.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]; dll.pw_navigate.restype = HRESULT
         for name in ("pw_back", "pw_forward", "pw_reload", "pw_stop", "pw_open_downloads"):
             func = getattr(dll, name); func.argtypes = [ctypes.c_void_p]; func.restype = HRESULT
@@ -130,6 +132,8 @@ class WebViewBridge(QObject):
             self.navigation_error.emit(text or "", value)
         elif event == 9:
             self.process_failed.emit(value)
+        elif event == 10:
+            self.website_data_cleared.emit(value)
 
     def _call(self, name, *args):
         require_gui_thread()
@@ -143,6 +147,10 @@ class WebViewBridge(QObject):
     def reload(self): self._call("reload")
     def stop(self): self._call("stop")
     def open_downloads(self): self._call("open_downloads")
+    def clear_website_data(self, kind):
+        if type(kind) is not int or kind not in (1, 2, 3):
+            raise ValueError("Invalid website data kind")
+        self._call("clear_website_data", kind)
     def resize(self, width, height): self._call("resize", width, height)
 
     def close(self):
