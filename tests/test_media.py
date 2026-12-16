@@ -19,6 +19,9 @@ class MediaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Multiple"):
             parse_media_result('{"status":"multiple"}', data["href"])
         with self.assertRaises(ValueError): parse_media_result("x" * 8193, data["href"])
+        with self.assertRaises(ValueError): parse_media_result('{"status": []}', data["href"])
+        data["source"] = "x" * 2049
+        with self.assertRaises(ValueError): parse_media_result(json.dumps(data), data["href"])
 
     def test_script_is_allowlisted_and_guards_document(self):
         url = 'https://example.test/";evil()//'
