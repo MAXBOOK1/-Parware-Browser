@@ -19,6 +19,7 @@ class Controller(Protocol):
     history_changed: Any
     process_failed: Any
     website_data_cleared: Any
+    download_started: Any
 
     def activate(self) -> None: ...
     def close(self) -> None: ...

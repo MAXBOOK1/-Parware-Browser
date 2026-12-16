@@ -73,6 +73,7 @@ class BrowserTab(QWidget):
             self.bridge.history_changed.connect(self.on_history)
             self.bridge.process_failed.connect(self.on_process_failed)
             self.bridge.website_data_cleared.connect(self.website_data_cleared.emit)
+            self.bridge.download_started.connect(self.on_download_started)
             self.bridge.activate()
         except (BridgeError, OSError, RuntimeError) as exc:
             if self.bridge:
@@ -90,6 +91,11 @@ class BrowserTab(QWidget):
         if self.initial_url:
             url, self.initial_url = self.initial_url, None
             self.run("navigate", url)
+
+    def on_download_started(self):
+        if not self.closed:
+            self.message = "Download started. Open Downloads to view it."
+            self.changed.emit()
 
     def on_error(self, message):
         self.message = message

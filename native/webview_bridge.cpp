@@ -21,6 +21,9 @@ struct View {
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
+    ComPtr<ICoreWebView2_4> download_webview;
+    EventRegistrationToken download_token{};
+    bool download_registered = false;
     EventRegistrationToken source_token{}, navigation_token{}, history_token{}, starting_token{}, title_token{}, process_token{};
     bool source_registered = false, navigation_registered = false, history_registered = false;
     bool starting_registered = false, title_registered = false, process_registered = false;
@@ -38,6 +41,9 @@ struct View {
     void close() {
         if (closed) return;
         closed = true;
+        if (download_registered && download_webview) download_webview->remove_DownloadStarting(download_token);
+        download_registered = false;
+        download_webview.Reset();
         if (webview) {
             if (starting_registered) webview->remove_NavigationStarting(starting_token);
             if (title_registered) webview->remove_DocumentTitleChanged(title_token);
@@ -105,6 +111,17 @@ void attach(const Handle& v) {
         [v](ICoreWebView2*, IUnknown*) -> HRESULT { if (!v->closed) v->history(); return S_OK; }).Get(), &v->history_token);
     if (FAILED(hr)) { v->error(L"Could not subscribe to history events", hr); return; }
     v->history_registered = true;
+    // Observational only: do not suppress the WebView2 default download dialog
+    // or change its destination. Older runtimes may not expose this interface.
+    if (SUCCEEDED(v->webview.As(&v->download_webview))) {
+        hr = v->download_webview->add_DownloadStarting(
+            Callback<ICoreWebView2DownloadStartingEventHandler>(
+                [v](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs*) -> HRESULT {
+                    v->emit(11); return S_OK;
+                }).Get(), &v->download_token);
+        v->download_registered = SUCCEEDED(hr);
+        if (FAILED(hr)) v->download_webview.Reset();
+    }
     v->emit(1); v->history();
 }
 }

@@ -27,6 +27,7 @@ if QApplication:
         history_changed = Signal(bool, bool)
         process_failed = Signal(int)
         website_data_cleared = Signal(int)
+        download_started = Signal()
         error = Signal(str)
         def __init__(self, *_args):
             super().__init__(); self.calls = []; self.closed = False
@@ -83,6 +84,8 @@ class WindowTests(unittest.TestCase):
 
     def test_download_dialog_uses_active_controller_and_reveals_host(self):
         self.bridge.ready.emit()
+        self.bridge.download_started.emit()
+        self.assertIn("Download started", self.tab.message)
         self.assertTrue(self.tab.at_home)
         self.window.open_downloads()
         self.assertFalse(self.tab.at_home)

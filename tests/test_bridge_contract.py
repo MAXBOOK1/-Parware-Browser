@@ -62,6 +62,7 @@ with tempfile.TemporaryDirectory() as temp:
         view.navigation_completed.connect(lambda ident, ok: observed.append(("done", ident, ok)))
         view.error.connect(lambda text: observed.append(("error", text)))
         view.website_data_cleared.connect(lambda result: observed.append(("cleared", result)))
+        view.download_started.connect(lambda: observed.append(("download",)))
         app.processEvents()
         assert observed == [], observed  # Nothing until the caller arms delivery.
         view.activate()
@@ -78,6 +79,9 @@ with tempfile.TemporaryDirectory() as temp:
         dll.callback(None, 10, "", 0)
         app.processEvents()
         assert observed[-1] == ("cleared", 0)
+        dll.callback(None, 11, "", 0)
+        app.processEvents()
+        assert observed[-1] == ("download",)
         try: view.clear_website_data(99)
         except ValueError: pass
         else: raise AssertionError("invalid clear kind accepted")
@@ -93,12 +97,12 @@ with tempfile.TemporaryDirectory() as temp:
             foreign.start(); foreign.join()
             assert logged.call_count == 1
         app.processEvents()
-        assert len(observed) == 5, observed
+        assert len(observed) == 6, observed
         dll.callback(None, 2, "https://late.example/", 0)
         dll.on_destroy = view.close  # Test reentrant close while native destroy runs.
         view.close(); view.close()
         app.processEvents()
-        assert len(observed) == 5, observed
+        assert len(observed) == 6, observed
         assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass

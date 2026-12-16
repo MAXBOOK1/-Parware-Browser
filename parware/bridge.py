@@ -33,6 +33,7 @@ class WebViewBridge(QObject):
     title_changed = Signal(str)
     process_failed = Signal(int)
     website_data_cleared = Signal(int)
+    download_started = Signal()
     error = Signal(str)
     history_changed = Signal(bool, bool)
 
@@ -134,6 +135,8 @@ class WebViewBridge(QObject):
             self.process_failed.emit(value)
         elif event == 10:
             self.website_data_cleared.emit(value)
+        elif event == 11:
+            self.download_started.emit()
 
     def _call(self, name, *args):
         require_gui_thread()
