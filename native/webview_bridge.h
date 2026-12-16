@@ -13,7 +13,7 @@ typedef void (__cdecl *ParwareCallback)(void* context, int event, const wchar_t*
 // 10 website-data clear completion (value=HRESULT); 11 download started;
 // 12 permission request (text=kind, gesture, URI separated by newlines; value=id);
 // 13 permission request canceled (value=id); 14 audio state (bits: playing=1, muted=2);
-// 15 media-script JSON result (value=request id).
+// 15 media-script JSON result (value=request id); 16 new-window request (text=URL).
 __declspec(dllexport) HRESULT __cdecl pw_initialize();
 __declspec(dllexport) HRESULT __cdecl pw_create(HWND parent, const wchar_t* profile, ParwareCallback callback, void* context, void** result);
 __declspec(dllexport) void __cdecl pw_destroy(void* handle);

@@ -17,6 +17,7 @@ class BrowserTab(QWidget):
     website_data_interrupted = Signal()
     permission_requested = Signal(int, int, str, bool)
     permission_canceled = Signal(int)
+    new_window_requested = Signal(str)
 
     def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None, runtime=None):
         super().__init__(parent)
@@ -80,6 +81,7 @@ class BrowserTab(QWidget):
             self.bridge.download_started.connect(self.on_download_started)
             self.bridge.permission_requested.connect(self.permission_requested.emit)
             self.bridge.permission_canceled.connect(self.permission_canceled.emit)
+            self.bridge.new_window_requested.connect(self.new_window_requested.emit)
             self.bridge.audio_state_changed.connect(self.on_audio_state)
             self.bridge.activate()
         except (BridgeError, OSError, RuntimeError) as exc:

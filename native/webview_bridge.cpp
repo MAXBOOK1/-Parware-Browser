@@ -43,6 +43,8 @@ struct View {
     bool download_registered = false;
     EventRegistrationToken permission_token{};
     bool permission_registered = false;
+    EventRegistrationToken new_window_token{};
+    bool new_window_registered = false;
     int next_permission = 1;
     std::map<int, PendingPermission> permissions;
     HRESULT respond_permission(int id, bool allow) {
@@ -82,6 +84,8 @@ struct View {
         cancel_permissions();
         if (permission_registered && webview) webview->remove_PermissionRequested(permission_token);
         permission_registered = false;
+        if (new_window_registered && webview) webview->remove_NewWindowRequested(new_window_token);
+        new_window_registered = false;
         if (audio_webview) {
             if (audio_registered) audio_webview->remove_IsDocumentPlayingAudioChanged(audio_token);
             if (muted_registered) audio_webview->remove_IsMutedChanged(muted_token);
@@ -202,6 +206,28 @@ void attach(const Handle& v) {
         }).Get(), &v->permission_token);
     if (FAILED(hr)) { v->error(L"Could not subscribe to permission requests", hr); return; }
     v->permission_registered = true;
+    // Convert browser-created windows into app-managed tabs. Mark the request
+    // handled before notifying Python so WebView2 never creates a second window.
+    hr = v->webview->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+        [v](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+            if (v->closed || !args) return S_OK;
+            LPWSTR raw_uri = nullptr;
+            HRESULT uri_hr = args->get_Uri(&raw_uri);
+            HRESULT handled_hr = args->put_Handled(TRUE);
+            if (FAILED(handled_hr)) {
+                if (raw_uri) CoTaskMemFree(raw_uri);
+                return handled_hr;
+            }
+            if (SUCCEEDED(uri_hr) && raw_uri) {
+                std::wstring uri(raw_uri);
+                CoTaskMemFree(raw_uri);
+                if (uri.size() <= 8192 && (uri.rfind(L"https://", 0) == 0 || uri.rfind(L"http://", 0) == 0))
+                    v->emit(16, uri.c_str());
+            }
+            return S_OK;
+        }).Get(), &v->new_window_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to new-window events", hr); return; }
+    v->new_window_registered = true;
     // Observational only: do not suppress the WebView2 default download dialog
     // or change its destination. Older runtimes may not expose this interface.
     if (SUCCEEDED(v->webview.As(&v->download_webview))) {

@@ -36,6 +36,7 @@ class WebViewBridge(QObject):
     download_started = Signal()
     permission_requested = Signal(int, int, str, bool)
     permission_canceled = Signal(int)
+    new_window_requested = Signal(str)
     audio_state_changed = Signal(bool, bool)
     media_result = Signal(int, str)
     error = Signal(str)
@@ -160,6 +161,9 @@ class WebViewBridge(QObject):
             self.audio_state_changed.emit(bool(value & 1), bool(value & 2))
         elif event == 15:
             self.media_result.emit(value, text)
+        elif event == 16:
+            if text.startswith(("https://", "http://")):
+                self.new_window_requested.emit(text)
 
     def _call(self, name, *args):
         require_gui_thread()

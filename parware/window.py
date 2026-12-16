@@ -4,7 +4,7 @@ import sqlite3
 
 from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, QTimer, Signal, Slot, Qt, qVersion
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
-from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QTabWidget, QToolBar)
+from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QTabWidget, QToolBar, QToolButton)
 
 from .address import resolve_address
 from .customization import CustomizationDialog
@@ -97,22 +97,31 @@ class BrowserWindow(QMainWindow):
         bar = self.bar = QToolBar("Navigation", self)
         bar.setMovable(False)
         self.addToolBar(bar)
-        self.back_action = self._action(bar, "←", "Back", self.back, "Alt+Left")
-        self.forward_action = self._action(bar, "→", "Forward", self.forward, "Alt+Right")
-        self.reload_action = self._action(bar, "↻", "Reload", self.reload, "Ctrl+R")
-        self.stop_action = self._action(bar, "✕", "Stop loading", self.stop, "")
-        self.home_action = self._action(bar, "⌂", "Home", self.home, "Alt+Home")
+        self.back_action = self._action(bar, "⬅️", "Back", self.back, "Alt+Left")
+        self.forward_action = self._action(bar, "➡️", "Forward", self.forward, "Alt+Right")
+        self.reload_action = self._action(bar, "🔄", "Reload", self.reload, "Ctrl+R")
+        self.stop_action = self._action(bar, "⏹️", "Stop loading", self.stop, "")
+        self.home_action = self._action(bar, "🏠", "Home", self.home, "Alt+Home")
         self.address = QLineEdit(self)
         self.address.setPlaceholderText("Search or enter a web address")
         self.address.setAccessibleName("Address and search")
         self.address.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.address.returnPressed.connect(self.navigate_input)
         bar.addWidget(self.address)
-        self.bookmark_action = self._action(bar, "☆", "Bookmark current page", self.bookmark_current, "Ctrl+D")
-        self.library_action = self._action(bar, "Bookmarks", "Manage bookmarks", self.bookmarks, "Ctrl+Shift+B")
-        self.history_action = self._action(bar, "History", "Browsing history", self.history, "Ctrl+H")
-        self.new_action = self._action(bar, "+", "New tab", self.new_tab, "Ctrl+T")
-        self.customize_action = self._action(bar, "⚙", "Customize", self.customize, "Ctrl+,")
+        self.bookmark_action = self._action(bar, "⭐", "Bookmark current page", self.bookmark_current, "Ctrl+D")
+        self.library_action = self._action(bar, "🔖 Bookmarks", "Manage bookmarks", self.bookmarks, "Ctrl+Shift+B")
+        self.history_action = self._action(bar, "🕘 History", "Browsing history", self.history, "Ctrl+H")
+        self.new_action = QAction("＋", self)
+        self.new_action.setToolTip("New tab (Ctrl+T)")
+        self.new_action.setShortcut(QKeySequence("Ctrl+T"))
+        self.new_action.triggered.connect(self.new_tab)
+        self.new_tab_button = QToolButton(self)
+        self.new_tab_button.setObjectName("newTabButton")
+        self.new_tab_button.setDefaultAction(self.new_action)
+        self.new_tab_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.new_tab_button.setAccessibleName("New tab")
+        self.tabs.setCornerWidget(self.new_tab_button, Qt.Corner.TopRightCorner)
+        self.customize_action = self._action(bar, "⚙️", "Customize", self.customize, "Ctrl+,")
         self.customize_action.setEnabled(not bool(self._preferences_error))
         self.menu_action = self._action(bar, "☰", "Main menu", self.show_menu, "Alt+M")
         self.bookmarks_bar = QToolBar(self.t("Bookmark bar"), self)
@@ -168,11 +177,21 @@ class BrowserWindow(QMainWindow):
         tab.disposed.connect(lambda t=tab: self.website_data_abandoned(t))
         tab.website_data_interrupted.connect(lambda t=tab: self.website_data_abandoned(t))
         tab.changed.connect(lambda t=tab: self.tab_changed(t))
+        tab.new_window_requested.connect(self.open_popup_tab)
         tab.visited.connect(self.save_visit)
         index = self.tabs.addTab(tab, "New tab")
         self.tabs.setCurrentIndex(index)
         self.refresh()
         self.schedule_session()
+
+    def open_popup_tab(self, url):
+        """Open WebView2 window.open/target=_blank requests in a managed tab."""
+        try:
+            safe_url = validate_url(url)
+        except (TypeError, ValueError):
+            self.statusBar().showMessage("Blocked a popup with an unsupported URL.", 4000)
+            return
+        self.new_tab(safe_url)
 
     def refresh_shortcuts(self):
         for index in range(self.tabs.count()):
@@ -484,6 +503,7 @@ class BrowserWindow(QMainWindow):
             action.setStatusTip(self.t(name))
             button = self.bar.widgetForAction(action)
             if button: button.setAccessibleName(self.t(name))
+        self.new_tab_button.setToolTip(self.t("New tab (Ctrl+T)"))
         self.tabs.tabBar().setAccessibleName(self.t("Tabs"))
         self.address.setPlaceholderText(self.t("Search or enter a web address"))
         self.address.setAccessibleName(self.t("Address and search"))
