@@ -191,7 +191,7 @@ class CustomizationDialog(QDialog):
     def change(self, key, value):
         if value is None: return
         saved = self.browser_window.update_preferences(**{key: value})
-        self.sync(); self.feedback.setText(self.t("Saved") if saved else self.browser_window.statusBar().currentMessage())
+        self.sync(); self.feedback.setText(self.t("Saved") if saved and not self.browser_window._session_error else self.browser_window.statusBar().currentMessage())
 
     def save_startup_url(self): self.change("startup_url", self.startup_url.text().strip())
     def choose_color(self):
@@ -214,9 +214,9 @@ class CustomizationDialog(QDialog):
         if keys and self.confirm_reset():
             defaults = Preferences()
             saved = self.browser_window.update_preferences(**{key: getattr(defaults, key) for key in keys})
-            self.sync(); self.feedback.setText(self.t("Saved") if saved else self.browser_window.statusBar().currentMessage())
+            self.sync(); self.feedback.setText(self.t("Saved") if saved and not self.browser_window._session_error else self.browser_window.statusBar().currentMessage())
 
     def reset_settings(self):
         if self.confirm_reset():
             saved = self.browser_window.replace_preferences(Preferences())
-            self.sync(); self.feedback.setText(self.t("Saved") if saved else self.browser_window.statusBar().currentMessage())
+            self.sync(); self.feedback.setText(self.t("Saved") if saved and not self.browser_window._session_error else self.browser_window.statusBar().currentMessage())

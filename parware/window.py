@@ -361,6 +361,7 @@ class BrowserWindow(QMainWindow):
             return False
         previous = self.preferences
         self.preferences = preferences
+        session_warning = ""
         if previous.startup_mode == "restore" and preferences.startup_mode != "restore" and self.session_store:
             self.session_timer.stop()
             try:
@@ -368,9 +369,10 @@ class BrowserWindow(QMainWindow):
                 self._session_error = ""
             except OSError as exc:
                 self._session_error = str(exc)
-                self.show_error(f"Could not remove saved session: {exc}")
+                session_warning = f"Could not remove saved session: {exc}"
         self.apply_preferences()
         self.schedule_session()
+        if session_warning: self.show_error(session_warning)
         return True
 
     def system_theme_changed(self, *_):
