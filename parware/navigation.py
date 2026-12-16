@@ -1,0 +1,28 @@
+"""Track overlapping top-level navigations by WebView2 navigation ID."""
+from dataclasses import dataclass
+
+
+@dataclass
+class NavigationState:
+    navigation_id: str | None = None
+    loading: bool = False
+    message: str = "Ready"
+
+    def start(self, navigation_id: str):
+        self.navigation_id = navigation_id
+        self.loading = True
+        self.message = "Loading…"
+
+    def fail(self, navigation_id: str, code: int) -> bool:
+        if navigation_id != self.navigation_id:
+            return False
+        self.message = f"Navigation failed (WebView2 error {code})."
+        return True
+
+    def complete(self, navigation_id: str, success: bool) -> bool:
+        if navigation_id != self.navigation_id:
+            return False
+        self.loading = False
+        if success:
+            self.message = "Page loaded"
+        return True

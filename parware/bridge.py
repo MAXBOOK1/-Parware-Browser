@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Signal
 
 EVENT_CALLBACK = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_int)
 HRESULT = ctypes.c_int32
+_com_initialized = False
 
 
 class BridgeError(RuntimeError):
@@ -21,7 +22,11 @@ def check_hresult(value: int, operation: str) -> None:
 class WebViewBridge(QObject):
     ready = Signal()
     source_changed = Signal(str)
-    navigation_completed = Signal(bool)
+    navigation_started = Signal(str)
+    navigation_completed = Signal(str, bool)
+    navigation_error = Signal(str, int)
+    title_changed = Signal(str)
+    process_failed = Signal(int)
     error = Signal(str)
     history_changed = Signal(bool, bool)
 
@@ -33,10 +38,16 @@ class WebViewBridge(QObject):
             self._dll = ctypes.CDLL(str(dll_path))
         except OSError as exc:
             raise BridgeError(f"Cannot load native WebView2 bridge at {dll_path}: {exc}") from exc
-        self._configure()
+        try:
+            self._configure()
+        except AttributeError as exc:
+            raise BridgeError(f"Native bridge has an incompatible API: {exc}") from exc
         self._handle = ctypes.c_void_p()
         self._callback = EVENT_CALLBACK(self._dispatch)
-        check_hresult(self._dll.pw_initialize(), "COM initialization (GUI thread must be STA)")
+        global _com_initialized
+        if not _com_initialized:
+            check_hresult(self._dll.pw_initialize(), "COM initialization (GUI thread must be STA)")
+            _com_initialized = True
         profile.mkdir(parents=True, exist_ok=True)
         check_hresult(self._dll.pw_create(ctypes.c_void_p(parent_hwnd), str(profile), self._callback, None, ctypes.byref(self._handle)), "WebView2 initialization")
 
@@ -57,11 +68,19 @@ class WebViewBridge(QObject):
         elif event == 2:
             self.source_changed.emit(text or "")
         elif event == 3:
-            self.navigation_completed.emit(bool(value))
+            self.navigation_completed.emit(text or "", bool(value))
         elif event == 4:
             self.error.emit(f"{text} (code 0x{value & 0xffffffff:08X})")
         elif event == 5:
             self.history_changed.emit(bool(value & 1), bool(value & 2))
+        elif event == 6:
+            self.navigation_started.emit(text or "")
+        elif event == 7:
+            self.title_changed.emit(text or "")
+        elif event == 8:
+            self.navigation_error.emit(text or "", value)
+        elif event == 9:
+            self.process_failed.emit(value)
 
     def _call(self, name, *args):
         if not self._handle:

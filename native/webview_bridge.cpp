@@ -17,8 +17,9 @@ struct View {
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
-    EventRegistrationToken source_token{}, navigation_token{}, history_token{};
+    EventRegistrationToken source_token{}, navigation_token{}, history_token{}, starting_token{}, title_token{}, process_token{};
     bool source_registered = false, navigation_registered = false, history_registered = false;
+    bool starting_registered = false, title_registered = false, process_registered = false;
     void emit(int event, const wchar_t* text = L"", int value = 0) {
         if (!closed && callback) callback(context, event, text, value);
     }
@@ -34,6 +35,9 @@ struct View {
         if (closed) return;
         closed = true;
         if (webview) {
+            if (starting_registered) webview->remove_NavigationStarting(starting_token);
+            if (title_registered) webview->remove_DocumentTitleChanged(title_token);
+            if (process_registered) webview->remove_ProcessFailed(process_token);
             if (source_registered) webview->remove_SourceChanged(source_token);
             if (navigation_registered) webview->remove_NavigationCompleted(navigation_token);
             if (history_registered) webview->remove_HistoryChanged(history_token);
@@ -49,7 +53,32 @@ using Handle = std::shared_ptr<View>;
 View* get(void* handle) { return handle ? static_cast<Handle*>(handle)->get() : nullptr; }
 HRESULT ready(View* view) { return view && !view->closed && view->webview ? S_OK : E_PENDING; }
 void attach(const Handle& v) {
-    HRESULT hr = v->webview->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>(
+    HRESULT hr = v->webview->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
+        [v](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            if (v->closed) return S_OK;
+            UINT64 id = 0; args->get_NavigationId(&id);
+            auto id_text = std::to_wstring(id); v->emit(6, id_text.c_str()); return S_OK;
+        }).Get(), &v->starting_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to navigation start", hr); return; }
+    v->starting_registered = true;
+    hr = v->webview->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>(
+        [v](ICoreWebView2* sender, IUnknown*) -> HRESULT {
+            if (v->closed) return S_OK;
+            LPWSTR title = nullptr;
+            if (SUCCEEDED(sender->get_DocumentTitle(&title)) && title) { v->emit(7, title); CoTaskMemFree(title); }
+            return S_OK;
+        }).Get(), &v->title_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to title changes", hr); return; }
+    v->title_registered = true;
+    hr = v->webview->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
+        [v](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
+            if (v->closed) return S_OK;
+            COREWEBVIEW2_PROCESS_FAILED_KIND kind{}; args->get_ProcessFailedKind(&kind);
+            v->emit(9, L"WebView2 process failed", static_cast<int>(kind)); return S_OK;
+        }).Get(), &v->process_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to process failure", hr); return; }
+    v->process_registered = true;
+    hr = v->webview->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>(
         [v](ICoreWebView2* sender, ICoreWebView2SourceChangedEventArgs*) -> HRESULT {
             if (v->closed) return S_OK;
             LPWSTR source = nullptr;
@@ -62,8 +91,9 @@ void attach(const Handle& v) {
         [v](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
             if (v->closed) return S_OK;
             BOOL success = FALSE; args->get_IsSuccess(&success);
-            if (!success) { COREWEBVIEW2_WEB_ERROR_STATUS status{}; args->get_WebErrorStatus(&status); v->emit(4, L"Navigation failed", static_cast<int>(status)); }
-            v->emit(3, L"", success ? 1 : 0); v->history(); return S_OK;
+            UINT64 id = 0; args->get_NavigationId(&id); auto id_text = std::to_wstring(id);
+            if (!success) { COREWEBVIEW2_WEB_ERROR_STATUS status{}; args->get_WebErrorStatus(&status); v->emit(8, id_text.c_str(), static_cast<int>(status)); }
+            v->emit(3, id_text.c_str(), success ? 1 : 0); v->history(); return S_OK;
         }).Get(), &v->navigation_token);
     if (FAILED(hr)) { v->error(L"Could not subscribe to navigation events", hr); return; }
     v->navigation_registered = true;

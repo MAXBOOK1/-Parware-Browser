@@ -6,8 +6,10 @@
 extern "C" {
 typedef void (__cdecl *ParwareCallback)(void* context, int event, const wchar_t* text, int value);
 // Events: 1 ready; 2 source changed; 3 navigation completed (value=success);
-// 4 error (value=HRESULT or WebView2 navigation error); 5 history state
-// (value bit 0=back, bit 1=forward).
+// 4 initialization error (value=HRESULT); 5 history state
+// (value bit 0=back, bit 1=forward); 6 navigation started (text=id);
+// 3 navigation completed (text=id, value=success); 7 title changed;
+// 8 navigation error (text=id, value=WebErrorStatus); 9 process failure (value=kind).
 __declspec(dllexport) HRESULT __cdecl pw_initialize();
 __declspec(dllexport) HRESULT __cdecl pw_create(HWND parent, const wchar_t* profile, ParwareCallback callback, void* context, void** result);
 __declspec(dllexport) void __cdecl pw_destroy(void* handle);

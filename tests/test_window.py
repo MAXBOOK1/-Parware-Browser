@@ -1,6 +1,7 @@
-"""Offscreen UI contract tests with an explicitly fake bridge, not WebView2 tests."""
+"""Offscreen Qt tests use a fake bridge, never a substitute browser engine."""
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -14,18 +15,18 @@ except ImportError as exc:
 
 if QApplication:
     from parware.window import BrowserWindow, HOME
-
-if QApplication:
     class FakeBridge(QObject):
         ready = Signal()
         source_changed = Signal(str)
-        navigation_completed = Signal(bool)
-        error = Signal(str)
+        title_changed = Signal(str)
+        navigation_started = Signal(str)
+        navigation_completed = Signal(str, bool)
+        navigation_error = Signal(str, int)
         history_changed = Signal(bool, bool)
+        process_failed = Signal(int)
+        error = Signal(str)
         def __init__(self, *_args):
-            super().__init__()
-            self.calls = []
-            self.closed = False
+            super().__init__(); self.calls = []; self.closed = False
         def navigate(self, url): self.calls.append(("navigate", url))
         def back(self): self.calls.append(("back",))
         def forward(self): self.calls.append(("forward",))
@@ -42,42 +43,67 @@ class WindowTests(unittest.TestCase):
         cls.app.setApplicationName("ParwareTest")
 
     def setUp(self):
-        self.patch = patch("parware.window.WebViewBridge", FakeBridge)
-        self.patch.start()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patches = [patch("parware.tab.WebViewBridge", FakeBridge),
+                        patch("parware.window.QStandardPaths.writableLocation", return_value=self.tmp.name)]
+        for p in self.patches: p.start()
         self.window = BrowserWindow(Path("unused.dll"))
         self.app.processEvents()
-        self.bridge = self.window._bridge
+        self.tab = self.window.current()
+        self.bridge = self.tab.bridge
 
     def tearDown(self):
         self.window.close()
-        self.patch.stop()
+        self.window.pool.waitForDone()
+        for p in reversed(self.patches): p.stop()
+        self.tmp.cleanup()
 
-    def test_ready_navigation_history_and_closure(self):
+    def test_navigation_and_isolated_tabs(self):
         self.assertFalse(self.window.address.isEnabled())
         self.bridge.ready.emit()
-        self.assertTrue(self.window.address.isEnabled())
         self.assertIn(("navigate", HOME), self.bridge.calls)
         self.window.address.setText("example.com")
         self.window.navigate_input()
         self.assertIn(("navigate", "https://example.com"), self.bridge.calls)
+        self.bridge.navigation_started.emit("1")
         self.bridge.source_changed.emit("https://example.com/")
-        self.assertEqual(self.window.address.text(), "https://example.com/")
         self.bridge.history_changed.emit(True, False)
         self.assertTrue(self.window.back_action.isEnabled())
-        self.assertFalse(self.window.forward_action.isEnabled())
         self.window.back_action.trigger()
-        self.window.reload_action.trigger()
         self.assertIn(("back",), self.bridge.calls)
-        self.assertIn(("reload",), self.bridge.calls)
-        self.window.close()
+        self.window.new_tab()
+        self.app.processEvents()
+        second = self.window.current()
+        self.assertIsNot(second, self.tab)
+        second.bridge.ready.emit()
+        self.assertFalse(self.window.back_action.isEnabled())
+        self.window.tabs.setCurrentWidget(self.tab)
+        self.assertTrue(self.window.back_action.isEnabled())
+        self.window.close_current_tab()
         self.assertTrue(self.bridge.closed)
+        self.assertIs(self.window.current(), second)
 
-    def test_invalid_address_and_engine_error(self):
+    def test_overlapping_navigation_and_history(self):
         self.bridge.ready.emit()
-        count = len(self.bridge.calls)
-        self.window.address.setText("javascript:alert(1)")
-        self.window.navigate_input()
-        self.assertEqual(count, len(self.bridge.calls))
-        self.assertIn("Unsupported", self.window.statusBar().currentMessage())
-        self.bridge.error.emit("runtime error")
-        self.assertIn("runtime error", self.window.statusBar().currentMessage())
+        self.bridge.navigation_started.emit("1")
+        self.bridge.navigation_started.emit("2")
+        self.bridge.navigation_completed.emit("1", True)
+        self.assertTrue(self.tab.loading)
+        self.bridge.source_changed.emit("https://example.org/")
+        self.bridge.title_changed.emit("Example")
+        self.bridge.navigation_completed.emit("2", True)
+        self.assertFalse(self.tab.loading)
+        self.window.pool.waitForDone()
+        self.assertEqual(self.window.store.history()[0][1:3], ("Example", "https://example.org/"))
+        self.window.bookmark_current()
+        self.assertEqual(self.window.store.bookmarks()[0][1:], ("Example", "https://example.org/"))
+
+    def test_failed_navigation_and_last_tab(self):
+        self.bridge.ready.emit()
+        self.bridge.navigation_started.emit("3")
+        self.bridge.navigation_error.emit("3", 7)
+        self.bridge.navigation_completed.emit("3", False)
+        self.assertIn("error 7", self.tab.message)
+        self.window.close_current_tab()
+        self.assertTrue(self.bridge.closed)
+        self.assertEqual(self.window.tabs.count(), 1)

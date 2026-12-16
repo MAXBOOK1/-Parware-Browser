@@ -1,0 +1,49 @@
+import sqlite3
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from parware.storage import Store, validate_url
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "library.sqlite3"
+        self.store = Store(self.path)
+
+    def tearDown(self): self.tmp.cleanup()
+
+    def test_bookmark_crud_and_reopen(self):
+        ident = self.store.add_bookmark("Example", "https://example.org")
+        self.assertEqual(Store(self.path).bookmarks(), [(ident, "Example", "https://example.org")])
+        self.store.edit_bookmark(ident, "Updated", "http://example.com/a")
+        self.assertEqual(self.store.bookmarks(), [(ident, "Updated", "http://example.com/a")])
+        self.store.delete_bookmark(ident)
+        self.assertEqual(Store(self.path).bookmarks(), [])
+        with self.assertRaises(ValueError): self.store.delete_bookmark(ident)
+        with self.assertRaises(ValueError): self.store.edit_bookmark(ident, "Missing", "https://x.org")
+
+    def test_duplicate_rejected_and_original_preserved(self):
+        self.store.add_bookmark("one", "https://example.org")
+        with self.assertRaises(sqlite3.IntegrityError): self.store.add_bookmark("two", "https://example.org")
+        self.assertEqual(self.store.bookmarks()[0][1], "one")
+
+    def test_history_order_limit_and_persistence(self):
+        self.store.add_history("first", "https://example.com/1")
+        self.store.add_history("", "https://example.com/2")
+        rows = Store(self.path).history(1)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][1:3], ("https://example.com/2", "https://example.com/2"))
+        with self.assertRaises(ValueError): self.store.history(0)
+        self.store.clear_history()
+        self.assertEqual(self.store.history(), [])
+
+    def test_concurrent_connections(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda i: self.store.add_history(str(i), f"https://example.com/{i}"), range(20)))
+        self.assertEqual(len(self.store.history()), 20)
+
+    def test_url_rejection(self):
+        for url in ("", "file:///etc/passwd", "javascript:alert(1)", "https://a:b@example.org", "https://example.com:99999", "https://example.com/hello world", "http://[broken"):
+            with self.subTest(url=url), self.assertRaises(ValueError): validate_url(url)

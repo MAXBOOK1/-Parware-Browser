@@ -1,0 +1,77 @@
+"""SQLite persistence; each operation uses its own short-lived connection."""
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+import sqlite3
+from urllib.parse import urlsplit
+
+
+def validate_url(url: str) -> str:
+    value = url.strip()
+    try:
+        parts = urlsplit(value)
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+            raise ValueError("Enter an HTTP or HTTPS URL without credentials.")
+        _ = parts.port
+        if any(ord(c) < 32 or c.isspace() for c in value):
+            raise ValueError("URL contains invalid characters.")
+    except ValueError as exc:
+        raise ValueError("Enter a valid HTTP or HTTPS URL without credentials.") from exc
+    return value
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS bookmarks (
+                    id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS history (
+                    id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, visited_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS history_recent ON history(id DESC);
+            """)
+
+    def _connect(self):
+        return sqlite3.connect(str(self.path), timeout=2)
+
+    def add_history(self, title, url):
+        url = validate_url(url)
+        with closing(self._connect()) as db, db:
+            db.execute("INSERT INTO history(title,url,visited_at) VALUES(?,?,?)", (title.strip() or url, url, datetime.now(timezone.utc).isoformat()))
+
+    def history(self, limit=500):
+        if not 1 <= limit <= 5000:
+            raise ValueError("History limit must be between 1 and 5000.")
+        with closing(self._connect()) as db:
+            return db.execute("SELECT id,title,url,visited_at FROM history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    def clear_history(self):
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM history")
+
+    def bookmarks(self):
+        with closing(self._connect()) as db:
+            return db.execute("SELECT id,title,url FROM bookmarks ORDER BY title COLLATE NOCASE, id").fetchall()
+
+    def add_bookmark(self, title, url):
+        url = validate_url(url)
+        with closing(self._connect()) as db, db:
+            cursor = db.execute("INSERT INTO bookmarks(title,url) VALUES(?,?)", (title.strip() or url, url))
+            return cursor.lastrowid
+
+    def edit_bookmark(self, bookmark_id, title, url):
+        url = validate_url(url)
+        with closing(self._connect()) as db, db:
+            cursor = db.execute("UPDATE bookmarks SET title=?,url=? WHERE id=?", (title.strip() or url, url, bookmark_id))
+            if cursor.rowcount != 1:
+                raise ValueError("Bookmark no longer exists.")
+
+    def delete_bookmark(self, bookmark_id):
+        with closing(self._connect()) as db, db:
+            cursor = db.execute("DELETE FROM bookmarks WHERE id=?", (bookmark_id,))
+            if cursor.rowcount != 1:
+                raise ValueError("Bookmark no longer exists.")
