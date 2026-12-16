@@ -88,6 +88,7 @@ class WebView2SmokeTests(unittest.TestCase):
                 self.assertTrue(wait_for(finished), "Timed out navigating")
                 self.assertFalse(errors, f"WebView2 error: {errors}")
                 self.assertTrue(completions[-1][1], f"Navigation failed: {completions}")
+                bridge.open_downloads()  # Actual WebView2 API; visual dialog still needs manual verification.
             finally:
                 if bridge is not None:
                     bridge.close()

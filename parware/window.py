@@ -114,6 +114,7 @@ class BrowserWindow(QMainWindow):
         self._shortcut("Ctrl+Shift+T", self.reopen_tab)
         self._shortcut("Ctrl+Shift+Delete", self.clear_history_dialog)
         self._shortcut("Ctrl+L", self._focus_address)
+        self._shortcut("Ctrl+J", self.open_downloads)
         QGuiApplication.styleHints().colorSchemeChanged.connect(self.system_theme_changed)
         self.apply_preferences()
         restored = None
@@ -319,6 +320,9 @@ class BrowserWindow(QMainWindow):
     def bookmarks(self): self.open_library("bookmarks")
     def history(self): self.open_library("history")
 
+    def open_downloads(self):
+        self.run("open_downloads")
+
     def show_menu(self):
         menu = QMenu(self)
         menu.addAction(self.t("New tab"), self.new_tab)
@@ -327,6 +331,8 @@ class BrowserWindow(QMainWindow):
         menu.addSeparator()
         bookmarks = menu.addAction(self.t("Bookmarks"), self.bookmarks); bookmarks.setEnabled(bool(self.store))
         history = menu.addAction(self.t("History"), self.history); history.setEnabled(bool(self.store))
+        downloads = menu.addAction(self.t("Downloads"), self.open_downloads)
+        downloads.setEnabled(bool(self.current() and self.current().ready))
         settings = menu.addAction(self.t("Customize"), self.customize); settings.setEnabled(not bool(self._preferences_error))
         menu.addSeparator()
         menu.addAction(self.t("About Parware"), self.about)

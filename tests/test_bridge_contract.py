@@ -37,6 +37,7 @@ class DLL:
         self.pw_forward = Function(lambda *args: 0)
         self.pw_reload = Function(lambda *args: 0)
         self.pw_stop = Function(lambda handle: self.calls.append(("stop", handle.value)) or 0)
+        self.pw_open_downloads = Function(lambda handle: self.calls.append(("downloads", handle.value)) or 0)
     def destroy(self, handle):
         self.calls.append(("destroy", handle.value))
         self.callback(None, 4, "late destroy event", -1)
@@ -70,6 +71,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert observed == [("ready",), ("start", "42"), ("done", "42", True), ("error", "failure (code 0xFFFFFFFF)")], observed
         view.navigate("https://example.org/")
         view.stop()
+        view.open_downloads()
         errors = []
         def wrong_thread():
             try: view.back()
@@ -88,7 +90,7 @@ with tempfile.TemporaryDirectory() as temp:
         view.close(); view.close()
         app.processEvents()
         assert len(observed) == 4, observed
-        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("destroy", 123)], dll.calls
+        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")

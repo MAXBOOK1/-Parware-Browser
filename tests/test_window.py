@@ -35,6 +35,7 @@ if QApplication:
         def forward(self): self.calls.append(("forward",))
         def reload(self): self.calls.append(("reload",))
         def stop(self): self.calls.append(("stop",))
+        def open_downloads(self): self.calls.append(("open_downloads",))
         def resize(self, width, height): self.calls.append(("resize", width, height))
         def close(self): self.closed = True
 
@@ -61,6 +62,13 @@ class WindowTests(unittest.TestCase):
         self.window.pool.waitForDone()
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+
+    def test_download_dialog_uses_active_controller_and_reveals_host(self):
+        self.bridge.ready.emit()
+        self.assertTrue(self.tab.at_home)
+        self.window.open_downloads()
+        self.assertFalse(self.tab.at_home)
+        self.assertIn(("open_downloads",), self.bridge.calls)
 
     def test_navigation_and_isolated_tabs(self):
         self.assertFalse(self.window.address.isEnabled())

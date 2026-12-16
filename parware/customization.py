@@ -184,7 +184,7 @@ class CustomizationDialog(QDialog):
         descriptions = {
             "privacy": "History can be reviewed and removed below. Tracking protection, cookie controls and website data clearing are not implemented.",
             "permissions": "Per-site permission management is not implemented. WebView2 defaults apply.",
-            "downloads": "A WebView2 download manager is not implemented.",
+            "downloads": "Open the WebView2 download dialog from the main menu or with Ctrl+J. A separate Parware download manager is not implemented. Availability depends on the WebView2 runtime.",
             "extensions": "Extension management is not implemented in this WebView2 integration.",
             "performance": "Process and performance measurements are not implemented.",
             "system": "Windows startup and background operation controls are not implemented.",

@@ -160,3 +160,13 @@ extern "C" HRESULT __cdecl pw_forward(void* handle) { auto v = get(handle); auto
 extern "C" HRESULT __cdecl pw_reload(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->Reload(); }
 
 extern "C" HRESULT __cdecl pw_stop(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->Stop(); }
+
+extern "C" HRESULT __cdecl pw_open_downloads(void* handle) {
+    auto v = get(handle);
+    auto hr = ready(v);
+    if (FAILED(hr)) return hr;
+    ComPtr<ICoreWebView2_9> extended;
+    hr = v->webview.As(&extended);
+    if (FAILED(hr)) return hr;
+    return extended->OpenDefaultDownloadDialog();
+}

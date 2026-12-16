@@ -77,7 +77,7 @@ class WebViewBridge(QObject):
         dll.pw_destroy.argtypes = [ctypes.c_void_p]; dll.pw_destroy.restype = None
         dll.pw_resize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_resize.restype = HRESULT
         dll.pw_navigate.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]; dll.pw_navigate.restype = HRESULT
-        for name in ("pw_back", "pw_forward", "pw_reload", "pw_stop"):
+        for name in ("pw_back", "pw_forward", "pw_reload", "pw_stop", "pw_open_downloads"):
             func = getattr(dll, name); func.argtypes = [ctypes.c_void_p]; func.restype = HRESULT
 
     def _dispatch(self, _context, event, text, value):
@@ -142,6 +142,7 @@ class WebViewBridge(QObject):
     def forward(self): self._call("forward")
     def reload(self): self._call("reload")
     def stop(self): self._call("stop")
+    def open_downloads(self): self._call("open_downloads")
     def resize(self, width, height): self._call("resize", width, height)
 
     def close(self):

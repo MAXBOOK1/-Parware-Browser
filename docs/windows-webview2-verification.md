@@ -55,10 +55,13 @@ Use an isolated Windows test account and profile; do not use real private data.
       deletion fails, and no snapshot silently remains active. Check that
       sensitive query strings may be persisted unencrypted when enabled.
 
-## Downloads — not integrated yet
+## Downloads — WebView2 default dialog (not yet verified)
 
-- [ ] Use the fixture download link and observe actual WebView2 behavior. Parware
-      has no custom manager, progress, cancel, pause, retry or download history.
+- [ ] Use the fixture download link, then open Downloads in the main menu or
+      press Ctrl+J. Verify the real WebView2 dialog, progress, available actions,
+      history, missing runtime interface, home-page behavior and closing tabs.
+      Parware does not implement its own manager, download events or history;
+      available controls and behavior belong to the WebView2 runtime.
 - [ ] Future implementation must use the supported versioned WebView2 download
       interfaces, retain operations and event tokens for their actual lifetime,
       handle async deferrals and safe destinations, and revoke handlers on close.

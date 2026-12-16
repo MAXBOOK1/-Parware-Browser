@@ -149,6 +149,11 @@ class BrowserTab(QWidget):
             self.changed.emit(); return
         if method == "reload" and self.at_home:
             self.home_page.refresh_shortcuts(); return
+        reveal_downloads = method == "open_downloads" and self.at_home
+        if reveal_downloads:
+            # WebView2's dialog is anchored to its host, not the Qt home page.
+            self.stack.setCurrentWidget(self.host)
+            self.resize_bridge()
         if method == "navigate":
             self._pending_url = args[0]
             self._forward_home = False
@@ -157,6 +162,7 @@ class BrowserTab(QWidget):
         try:
             getattr(self.bridge, method)(*args)
         except BridgeError as exc:
+            if reveal_downloads: self.stack.setCurrentWidget(self.home_page)
             self.on_error(str(exc))
         self.changed.emit()
 

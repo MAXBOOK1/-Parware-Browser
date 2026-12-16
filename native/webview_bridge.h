@@ -19,4 +19,6 @@ __declspec(dllexport) HRESULT __cdecl pw_back(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_forward(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_reload(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_stop(void* handle);
+// Opens WebView2's own download dialog (requires ICoreWebView2_9).
+__declspec(dllexport) HRESULT __cdecl pw_open_downloads(void* handle);
 }
