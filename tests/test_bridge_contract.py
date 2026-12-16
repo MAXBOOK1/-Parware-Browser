@@ -37,6 +37,7 @@ class DLL:
         self.pw_forward = Function(lambda *args: 0)
         self.pw_reload = Function(lambda *args: 0)
         self.pw_stop = Function(lambda handle: self.calls.append(("stop", handle.value)) or 0)
+        self.pw_media_script = Function(lambda handle, ident, script: self.calls.append(("media", ident, script)) or 0)
         self.pw_set_audio_muted = Function(lambda handle, muted: self.calls.append(("mute", muted)) or 0)
         self.pw_permission_response = Function(lambda handle, ident, allow: self.calls.append(("permission", ident, allow)) or 0)
         self.pw_clear_website_data = Function(lambda handle, kind: self.calls.append(("clear", handle.value, kind)) or 0)
@@ -68,6 +69,7 @@ with tempfile.TemporaryDirectory() as temp:
         view.permission_requested.connect(lambda *args: observed.append(("permission", *args)))
         view.permission_canceled.connect(lambda ident: observed.append(("permission-canceled", ident)))
         view.audio_state_changed.connect(lambda playing, muted: observed.append(("audio", playing, muted)))
+        view.media_result.connect(lambda ident, raw: observed.append(("media", ident, raw)))
         app.processEvents()
         assert observed == [], observed  # Nothing until the caller arms delivery.
         view.activate()
@@ -96,6 +98,12 @@ with tempfile.TemporaryDirectory() as temp:
         app.processEvents()
         assert observed[-1] == ("audio", True, True)
         view.set_audio_muted(True)
+        ident = view.new_media_request_id()
+        assert ident == 1 and view.new_media_request_id() == 2
+        view.execute_media_script(ident, "1+1")
+        dll.callback(None, 15, "2", ident)
+        app.processEvents()
+        assert observed[-1] == ("media", 1, "2")
         try: view.set_audio_muted(1)
         except ValueError: pass
         else: raise AssertionError("non-boolean mute accepted")
@@ -120,13 +128,13 @@ with tempfile.TemporaryDirectory() as temp:
             foreign.start(); foreign.join()
             assert logged.call_count == 1
         app.processEvents()
-        assert len(observed) == 9, observed
+        assert len(observed) == 10, observed
         dll.callback(None, 2, "https://late.example/", 0)
         dll.on_destroy = view.close  # Test reentrant close while native destroy runs.
         view.close(); view.close()
         app.processEvents()
-        assert len(observed) == 9, observed
-        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("permission", 7, 0), ("mute", 1), ("permission", 8, 0), ("destroy", 123)], dll.calls
+        assert len(observed) == 10, observed
+        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("permission", 7, 0), ("mute", 1), ("media", 1, "1+1"), ("permission", 8, 0), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")

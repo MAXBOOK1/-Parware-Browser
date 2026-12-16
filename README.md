@@ -67,5 +67,6 @@ its loopback-only manual test fixture.
 Parware Engine is the browser's developing application platform, not a separate
 rendering engine; it uses Microsoft Edge WebView2. See the [engine, media and
 casting status](docs/parware-engine-media.md) for implemented boundaries and
-unimplemented capabilities. Play/pause/seek controls, picture-in-picture integration,
+unimplemented capabilities. Limited top-level HTML play/pause, seek and volume
+commands are implemented in source but unverified; picture-in-picture integration,
 Cast and AirPlay are not implemented or verified.

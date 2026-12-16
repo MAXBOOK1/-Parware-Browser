@@ -37,6 +37,7 @@ class WebViewBridge(QObject):
     permission_requested = Signal(int, int, str, bool)
     permission_canceled = Signal(int)
     audio_state_changed = Signal(bool, bool)
+    media_result = Signal(int, str)
     error = Signal(str)
     history_changed = Signal(bool, bool)
 
@@ -58,6 +59,7 @@ class WebViewBridge(QObject):
         self._active = False
         self._events = deque()
         self._drain_scheduled = False
+        self._next_media_request = 1
         self._callback = EVENT_CALLBACK(self._dispatch)
         global _com_initialized
         if not _com_initialized:
@@ -81,6 +83,7 @@ class WebViewBridge(QObject):
         dll.pw_create.restype = HRESULT
         dll.pw_destroy.argtypes = [ctypes.c_void_p]; dll.pw_destroy.restype = None
         dll.pw_resize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_resize.restype = HRESULT
+        dll.pw_media_script.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]; dll.pw_media_script.restype = HRESULT
         dll.pw_set_audio_muted.argtypes = [ctypes.c_void_p, ctypes.c_int]; dll.pw_set_audio_muted.restype = HRESULT
         dll.pw_permission_response.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_permission_response.restype = HRESULT
         dll.pw_clear_website_data.argtypes = [ctypes.c_void_p, ctypes.c_int]; dll.pw_clear_website_data.restype = HRESULT
@@ -155,6 +158,8 @@ class WebViewBridge(QObject):
             self.permission_canceled.emit(value)
         elif event == 14:
             self.audio_state_changed.emit(bool(value & 1), bool(value & 2))
+        elif event == 15:
+            self.media_result.emit(value, text)
 
     def _call(self, name, *args):
         require_gui_thread()
@@ -168,6 +173,16 @@ class WebViewBridge(QObject):
     def reload(self): self._call("reload")
     def stop(self): self._call("stop")
     def open_downloads(self): self._call("open_downloads")
+    def new_media_request_id(self):
+        require_gui_thread()
+        if self._closed or self._next_media_request > 2147483647: raise BridgeError("Media request unavailable")
+        request_id = self._next_media_request
+        self._next_media_request += 1
+        return request_id
+    def execute_media_script(self, request_id, script):
+        if type(request_id) is not int or not 1 <= request_id <= 2147483647 or not isinstance(script, str) or len(script) > 32768:
+            raise ValueError("Invalid media request")
+        self._call("media_script", request_id, script)
     def set_audio_muted(self, muted):
         if type(muted) is not bool: raise ValueError("Invalid mute state")
         self._call("set_audio_muted", int(muted))

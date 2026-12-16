@@ -12,7 +12,8 @@ typedef void (__cdecl *ParwareCallback)(void* context, int event, const wchar_t*
 // 8 navigation error (text=id, value=WebErrorStatus); 9 process failure (value=kind);
 // 10 website-data clear completion (value=HRESULT); 11 download started;
 // 12 permission request (text=kind, gesture, URI separated by newlines; value=id);
-// 13 permission request canceled (value=id); 14 audio state (bits: playing=1, muted=2).
+// 13 permission request canceled (value=id); 14 audio state (bits: playing=1, muted=2);
+// 15 media-script JSON result (value=request id).
 __declspec(dllexport) HRESULT __cdecl pw_initialize();
 __declspec(dllexport) HRESULT __cdecl pw_create(HWND parent, const wchar_t* profile, ParwareCallback callback, void* context, void** result);
 __declspec(dllexport) void __cdecl pw_destroy(void* handle);
@@ -24,6 +25,7 @@ __declspec(dllexport) HRESULT __cdecl pw_reload(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_stop(void* handle);
 // Opens WebView2's own download dialog (requires ICoreWebView2_9).
 __declspec(dllexport) HRESULT __cdecl pw_open_downloads(void* handle);
+__declspec(dllexport) HRESULT __cdecl pw_media_script(void* handle, int request_id, const wchar_t* script);
 __declspec(dllexport) HRESULT __cdecl pw_set_audio_muted(void* handle, int muted);
 __declspec(dllexport) HRESULT __cdecl pw_permission_response(void* handle, int id, int allow);
 // kind: 1 cookies, 2 disk cache, 3 all site data. Completion via event 10.

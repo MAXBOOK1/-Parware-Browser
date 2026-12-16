@@ -17,7 +17,7 @@ The current implementation is an incremental boundary, not a completed engine:
 | Network | WebView2 handles requests; Parware classifies top-level navigation error codes | Event-derived error diagnostics only, not an active connectivity probe. Request monitoring and app-owned proxy configuration are not implemented. |
 | Security | WebView2/Windows defaults; Parware validates saved URLs | Profile-wide cookie, disk-cache and website-data clearing is implemented in source but unverified on Windows. App-managed permission requests and decisions are implemented in source but Windows-unverified; existing WebView2 profile decisions may bypass events and are not managed. No tracking-protection policy or per-site cookie controls. Not a complete security layer. |
 | Storage | Parware `preferences.py`, `session.py`, `storage.py` | Preferences, URL sessions, bookmarks and history implemented; per-site settings and download metadata not implemented. WebView2 owns website data separately. |
-| Media | WebView2 audio-state events and per-tab mute; website media controls | Audio/mute source implementation is Windows-unverified; playback controls, PiP integration and system media integration are not implemented. |
+| Media | WebView2 audio-state events and per-tab mute; website media controls | Audio/mute and limited on-demand top-level HTML media controls are source-implemented but Windows-unverified; PiP and system media integration are not implemented. |
 | Diagnostics | Existing logs, error/status signals and settings information | Current tab readiness and best-effort Evergreen registry version are shown, not a complete health check. No performance/resource metrics. |
 
 The Qt GUI thread owns WebView2 operations. Callbacks are queued until signals
@@ -54,11 +54,25 @@ and quitting. A working website affordance must not be described as a Parware
 PiP implementation. Windows media keys and OS media UI require separate tests.
 Do not infer support from other WebView2 hosts.
 
-A future media adapter must receive actual, origin-scoped state and command
-completion, cope with iframes, multiple media elements, navigation and tab
-closure, validate untrusted page data, avoid exposing cross-origin content and
-respect website user-gesture and PiP restrictions. No injected JavaScript,
-background polling, fabricated state, or remote-control bridge is added here.
+The Media controls menu opens an on-demand controller for exactly one top-level
+`audio` or `video` element in the active tab. A user action runs an asynchronous,
+allowlisted `ExecuteScript` operation; no persistent script or polling is used.
+The dialog shows page title (not media metadata), position, duration, playback
+and element volume as reported by the page, and offers play/pause, ten-second
+seek and volume steps. Values are untrusted and validated; unavailable or
+multiple elements are reported rather than guessed. Scripts check the page URL
+and document time origin, and stale callbacks are discarded on tab/navigation
+changes. Play is a request, not a guarantee: autoplay policy or the site may
+reject it. Refresh explicitly to see later changes. DOM state can be influenced
+by the page and cannot be independently authenticated. Cross-origin frames,
+shadow DOM, multiple elements, Web Audio players, protected/custom players and
+media-session metadata are not supported. No DRM restrictions are bypassed.
+
+A fuller media adapter needs real multi-frame lifetime tracking, stable player
+identity, authenticated state where feasible and command completion. PiP via
+`requestPictureInPicture` requires transient user activation and is subject to
+website and runtime restrictions; a native toolbar gesture must not be assumed
+to satisfy it. Parware has no PiP entry point or lifecycle integration.
 Microsoft's [SMTC guidance](https://learn.microsoft.com/en-us/windows/apps/develop/media-playback/integrate-with-systemmediatransportcontrols)
 describes MediaPlayer integration and manual integration for other playback
 APIs; it does not establish that WebView2 playback exposes a usable session to
@@ -100,8 +114,7 @@ or receiver hardware has been tested.
 Run `python -m unittest discover -s tests -v` and report skips separately.
 `tests/test_engine.py` exercises the runtime factory and core lifecycle using
 fakes, not native Windows. `tests/test_webview_test_server.py` verifies fixture
-HTTP responses and WAV structure only. There is no automated Windows media or
-WebView2 integration suite yet. Follow the build and runtime steps in
+HTTP responses and WAV structure only. The opt-in WebView2 smoke suite includes an isolated fixture media snapshot and volume command, but has not run on Windows. Follow the build and runtime steps in
 [the audit](windows-readiness-audit.md) and [Windows checklist](windows-webview2-verification.md).
 Windows x64 C++ build, SDK linking, runtime version, real navigation, media,
 PiP, media keys, downloads, permissions, cleanup and any casting to hardware are

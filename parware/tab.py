@@ -32,6 +32,7 @@ class BrowserTab(QWidget):
         self.closed = False
         self.website_clear_uncertain = False
         self.audio_playing = self.audio_muted = None
+        self.media_generation = 0
         self._forward_home = False
         self.stack = QStackedLayout(self); self.stack.setContentsMargins(0, 0, 0, 0)
         self.home_page = HomePage(store, language, self)
@@ -130,6 +131,7 @@ class BrowserTab(QWidget):
     def loading(self): return self.navigation.loading
 
     def on_start(self, navigation_id):
+        self.media_generation += 1
         self._forward_home = False
         self.navigation.start(navigation_id)
         self.message = self.navigation.message
@@ -152,6 +154,7 @@ class BrowserTab(QWidget):
         self.changed.emit()
 
     def on_process_failed(self, kind):
+        self.media_generation += 1
         self.audio_playing = self.audio_muted = None
         self.website_data_interrupted.emit()
         self.navigation.loading = False
@@ -184,6 +187,7 @@ class BrowserTab(QWidget):
             self.stack.setCurrentWidget(self.host)
             self.resize_bridge()
         if method == "navigate":
+            self.media_generation += 1
             self._pending_url = args[0]
             self._forward_home = False
             self.stack.setCurrentWidget(self.host)

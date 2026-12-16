@@ -5,6 +5,7 @@
 #include "webview_bridge.h"
 #include <WebView2.h>
 #include <wrl.h>
+#include <cwchar>
 #include <memory>
 #include <map>
 #include <limits>
@@ -339,4 +340,20 @@ extern "C" HRESULT __cdecl pw_set_audio_muted(void* handle, int muted) {
     if (muted != 0 && muted != 1) return E_INVALIDARG;
     if (!v->audio_webview || !v->audio_registered || !v->muted_registered) return E_NOINTERFACE;
     return v->audio_webview->put_IsMuted(muted ? TRUE : FALSE);
+}
+
+// Execute only a user-requested media script supplied by the Python adapter.
+extern "C" HRESULT __cdecl pw_media_script(void* handle, int request_id, const wchar_t* script) {
+    if (!handle || !script || request_id <= 0 || wcsnlen_s(script, 32769) > 32768) return E_INVALIDARG;
+    Handle v = *static_cast<Handle*>(handle);
+    HRESULT hr = ready(v.get());
+    if (FAILED(hr)) return hr;
+    return v->webview->ExecuteScript(script,
+        Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+            [v, request_id](HRESULT result, LPCWSTR json) -> HRESULT {
+                if (FAILED(result) || !json || wcsnlen_s(json, 8193) > 8192)
+                    v->emit(15, L"null", request_id);
+                else v->emit(15, json, request_id);
+                return S_OK;
+            }).Get());
 }

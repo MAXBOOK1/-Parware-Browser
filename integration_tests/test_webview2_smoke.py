@@ -59,6 +59,7 @@ class WebView2SmokeTests(unittest.TestCase):
         from PySide6.QtCore import QEventLoop, QTimer, Qt
         from PySide6.QtWidgets import QWidget
         from parware.bridge import WebViewBridge
+        from parware.media import media_script, parse_media_result
 
         # Each wait is bounded. Signals are connected before activate and no
         # assertion relies on a fabricated event or on Internet access.
@@ -85,10 +86,11 @@ class WebView2SmokeTests(unittest.TestCase):
             bridge = None
             try:
                 bridge = WebViewBridge(int(host.winId()), Path(profile), self.dll, host)
-                ready, errors, starts, completions, sources, audio = [], [], [], [], [], []
+                ready, errors, starts, completions, sources, audio, media = [], [], [], [], [], [], []
                 bridge.ready.connect(lambda: ready.append(True))
                 bridge.error.connect(errors.append)
                 bridge.audio_state_changed.connect(lambda playing, muted: audio.append((playing, muted)))
+                bridge.media_result.connect(lambda ident, result: media.append((ident, result)))
                 bridge.navigation_started.connect(starts.append)
                 bridge.navigation_completed.connect(lambda nav_id, success: completions.append((nav_id, success)))
                 bridge.source_changed.connect(sources.append)
@@ -112,6 +114,15 @@ class WebView2SmokeTests(unittest.TestCase):
                 self.assertTrue(wait_for(lambda: bool(audio and audio[-1][1])), "Mute state did not update")
                 bridge.set_audio_muted(False)
                 self.assertTrue(wait_for(lambda: bool(audio and not audio[-1][1])), "Unmute state did not update")
+                request = bridge.new_media_request_id()
+                bridge.execute_media_script(request, media_script("refresh", url, None))
+                self.assertTrue(wait_for(lambda: bool(media and media[-1][0] == request)), "Media snapshot timed out")
+                snapshot = parse_media_result(media[-1][1], url)
+                request = bridge.new_media_request_id()
+                bridge.execute_media_script(request, media_script("volume_down", url, snapshot.clock, snapshot.source))
+                self.assertTrue(wait_for(lambda: bool(media and media[-1][0] == request)), "Media volume command timed out")
+                changed = parse_media_result(media[-1][1], url)
+                self.assertAlmostEqual(changed.volume, max(0, snapshot.volume - .1), places=4)
                 bridge.open_downloads()  # Visual dialog still needs manual verification.
                 clear_results = []
                 bridge.website_data_cleared.connect(clear_results.append)

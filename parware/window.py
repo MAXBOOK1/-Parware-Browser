@@ -15,6 +15,7 @@ from .permission_ui import PermissionCoordinator
 from .session import Session, SessionStore
 from .storage import validate_url
 from .library import LibraryDialog
+from .media_dialog import MediaDialog
 from .storage import Store
 from .tab import BrowserTab
 from .theme import from_preferences, stylesheet
@@ -51,6 +52,7 @@ class BrowserWindow(QMainWindow):
         self._runtime = runtime
         self._closing = False
         self._clearing_tab = None
+        self._media_dialog = None
         self._displayed_tab = None
         self._recently_closed = []
         self._restoring = True
@@ -373,6 +375,21 @@ class BrowserWindow(QMainWindow):
             self.website_data_status.emit(message)
             self.statusBar().showMessage(message)
 
+    def open_media(self):
+        tab = self.current()
+        if not tab or not tab.ready or not tab.bridge or tab.closed or tab.at_home:
+            self.show_error("Open a page in a ready tab to use media controls.")
+            return
+        if self._media_dialog:
+            self._media_dialog.close()
+        self._media_dialog = MediaDialog(self, tab)
+        self._media_dialog.finished.connect(self.media_dialog_closed)
+        self._media_dialog.show()
+
+    @Slot(int)
+    def media_dialog_closed(self, _result):
+        self._media_dialog = None
+
     def open_downloads(self):
         self.run("open_downloads")
 
@@ -386,6 +403,8 @@ class BrowserWindow(QMainWindow):
         history = menu.addAction(self.t("History"), self.history); history.setEnabled(bool(self.store))
         downloads = menu.addAction(self.t("Downloads"), self.open_downloads)
         downloads.setEnabled(bool(self.current() and self.current().ready))
+        media = menu.addAction(self.t("Media controls"), self.open_media)
+        media.setEnabled(bool(self.current() and self.current().ready and not self.current().at_home))
         settings = menu.addAction(self.t("Customize"), self.customize); settings.setEnabled(not bool(self._preferences_error))
         menu.addSeparator()
         menu.addAction(self.t("About Parware"), self.about)
