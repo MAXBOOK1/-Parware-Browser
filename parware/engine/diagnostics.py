@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import re
 import sys
 
-_CLIENT = r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F1E7E747-6E0D-43D6-AF28-561729154AD1}"
+_CLIENT = r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 _VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){3}\Z", re.ASCII)
 
 

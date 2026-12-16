@@ -29,8 +29,8 @@ PAGE = b'''<!doctype html><html lang="en"><meta charset="utf-8"><title>Parware W
 <button id="geo">Request geolocation</button><button id="media">Request camera and microphone</button>
 <button id="notify">Request notifications</button><pre id="status" aria-live="polite"></pre>
 <script>
-const status = document.querySelector('#status');
-function result(text) { status.textContent = text; }
+const resultDisplay = document.querySelector('#status');
+function result(text) { resultDisplay.textContent = text; }
 document.querySelector('#geo').onclick = () => navigator.geolocation.getCurrentPosition(
   () => result('Geolocation granted'), e => result('Geolocation: ' + e.message));
 document.querySelector('#media').onclick = async () => {

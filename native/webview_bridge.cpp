@@ -11,6 +11,7 @@
 #include <limits>
 #include <new>
 #include <string>
+#include <utility>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;

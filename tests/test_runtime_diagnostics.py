@@ -12,8 +12,10 @@ class Registry:
 
     def __init__(self, records):
         self.records = records
+        self.paths = []
 
     def OpenKey(self, hive, path, reserved, access):
+        self.paths.append(path)
         item = self.records.get((hive, access))
         if isinstance(item, Exception):
             raise item
@@ -40,6 +42,7 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         result = probe_evergreen(platform="win32", registry=registry)
         self.assertEqual((result.state, result.version), ("registered", "130.0.2849.68"))
         self.assertIn("not tested", result.detail)
+        self.assertTrue(all("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" in path for path in registry.paths))
         result = probe_evergreen(platform="win32", registry=Registry({}))
         self.assertEqual(result.state, "not_registered")
         self.assertIn("fixed-version", result.detail)

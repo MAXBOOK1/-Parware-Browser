@@ -1,3 +1,5 @@
+> For the current first-build sequence and expected results, see [Windows first-build guide](windows-first-build.md). All Windows cases remain unverified.
+
 # Windows WebView2 verification checklist
 
 **Status:** none of the native Windows checks below have been run in this Linux
@@ -61,7 +63,7 @@ Use an isolated Windows test account and profile; do not use real private data.
       press Ctrl+J. Verify the real WebView2 dialog, progress, available actions,
       history, download-start status message, missing runtime interface,
       home-page behavior and closing tabs.
-      Parware does not implement its own manager, download events or history;
+      Parware receives a download-start event in source, but does not implement its own manager or download history;
       available controls and behavior belong to the WebView2 runtime.
 - [ ] Future implementation must use the supported versioned WebView2 download
       interfaces, retain operations and event tokens for their actual lifetime,

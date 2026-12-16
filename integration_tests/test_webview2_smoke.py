@@ -3,7 +3,8 @@
 Run separately from unit tests after building/copying the native DLL:
   set PARWARE_RUN_WEBVIEW2_TESTS=1
   python -m unittest discover -s integration_tests -v
-This starts a loopback HTTP server; it is not a media or casting test.
+This starts a loopback HTTP server. It tests a limited media DOM command,
+not playback reliability, a download lifecycle, or casting.
 """
 import os
 from pathlib import Path
@@ -12,6 +13,21 @@ import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
+
+
+@unittest.skipUnless(sys.platform == "win32" and os.environ.get("PARWARE_RUN_WEBVIEW2_TESTS") == "1",
+                     "Requires Windows, native DLL and explicit opt-in")
+class NativeDLLLoadTests(unittest.TestCase):
+    def test_load_and_required_exports(self):
+        import ctypes
+        dll = Path(__file__).resolve().parents[1] / "parware" / "parware_webview2.dll"
+        self.assertTrue(dll.is_file(), f"Build and copy the native DLL first: {dll}")
+        library = ctypes.CDLL(str(dll))
+        names = ("pw_initialize", "pw_create", "pw_destroy", "pw_resize", "pw_navigate",
+                 "pw_back", "pw_forward", "pw_reload", "pw_stop", "pw_open_downloads",
+                 "pw_media_script", "pw_set_audio_muted", "pw_permission_response", "pw_clear_website_data")
+        for name in names:
+            with self.subTest(export=name): self.assertTrue(hasattr(library, name), name)
 
 
 @unittest.skipUnless(sys.platform == "win32" and os.environ.get("PARWARE_RUN_WEBVIEW2_TESTS") == "1",
@@ -109,6 +125,11 @@ class WebView2SmokeTests(unittest.TestCase):
                 self.assertTrue(wait_for(finished), "Timed out navigating")
                 self.assertFalse(errors, f"WebView2 error: {errors}")
                 self.assertTrue(completions[-1][1], f"Navigation failed: {completions}")
+                starts.clear(); completions.clear()
+                bridge.reload()
+                self.assertTrue(wait_for(finished), "Timed out reloading")
+                self.assertFalse(errors, f"WebView2 error: {errors}")
+                self.assertTrue(completions[-1][1], f"Reload failed: {completions}")
                 self.assertTrue(wait_for(lambda: bool(audio)), "No WebView2 audio-state event")
                 bridge.set_audio_muted(True)
                 self.assertTrue(wait_for(lambda: bool(audio and audio[-1][1])), "Mute state did not update")
@@ -179,3 +200,56 @@ class WebView2SmokeTests(unittest.TestCase):
             finally:
                 if bridge is not None: bridge.close()
                 host.close(); self.app.processEvents()
+
+    def test_two_controllers_and_reload_after_first_closes(self):
+        from PySide6.QtCore import QEventLoop, QTimer, Qt
+        from PySide6.QtWidgets import QWidget
+        from parware.bridge import WebViewBridge
+
+        def wait_for(predicate):
+            loop, poll, deadline = QEventLoop(), QTimer(), QTimer()
+            poll.setInterval(20)
+            poll.timeout.connect(lambda: loop.quit() if predicate() else None)
+            deadline.setSingleShot(True); deadline.timeout.connect(loop.quit)
+            poll.start(); deadline.start(20000)
+            if not predicate(): loop.exec()
+            poll.stop(); deadline.stop()
+            return predicate()
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+            hosts, bridges, events = [], [], [{"ready": False, "errors": [], "sources": [], "starts": [], "completed": []} for _ in range(2)]
+            try:
+                for i in range(2):
+                    host = QWidget(); host.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+                    host.resize(480, 320); host.show(); hosts.append(host)
+                    bridge = WebViewBridge(int(host.winId()), Path(profile), self.dll, host); bridges.append(bridge)
+                    state = events[i]
+                    bridge.ready.connect(lambda s=state: s.update(ready=True))
+                    bridge.error.connect(state["errors"].append)
+                    bridge.source_changed.connect(state["sources"].append)
+                    bridge.navigation_started.connect(state["starts"].append)
+                    bridge.navigation_completed.connect(lambda ident, success, s=state: s["completed"].append((ident, success)))
+                    bridge.activate()
+                self.assertTrue(wait_for(lambda: all(s["ready"] or s["errors"] for s in events)), "Controller initialization timed out")
+                self.assertFalse(any(s["errors"] for s in events), events)
+                base = f"http://127.0.0.1:{self.server.server_port}"
+                paths = ("/", "/check-cookie")
+                for i, path in enumerate(paths):
+                    events[i]["starts"].clear(); events[i]["completed"].clear(); events[i]["sources"].clear()
+                    bridges[i].navigate(base + path)
+                def both_navigated():
+                    return all(s["starts"] and s["completed"] and s["completed"][-1][0] == s["starts"][-1]
+                               and any(url.startswith(base + paths[i]) for url in s["sources"]) for i, s in enumerate(events))
+                self.assertTrue(wait_for(both_navigated), "Tab navigation timed out")
+                self.assertTrue(all(s["completed"][-1][1] for s in events), events)
+                self.assertTrue(events[0]["sources"][-1].startswith(base + "/"), events)
+                self.assertTrue(events[1]["sources"][-1].startswith(base + "/check-cookie"), events)
+                bridges[0].close()
+                before = len(events[1]["completed"])
+                bridges[1].reload()
+                self.assertTrue(wait_for(lambda: len(events[1]["completed"]) > before), "Remaining tab reload timed out")
+                self.assertTrue(events[1]["completed"][-1][1], events)
+            finally:
+                for bridge in bridges: bridge.close()
+                for host in hosts: host.close()
+                self.app.processEvents()

@@ -1,3 +1,5 @@
+> Historical audit: subsequent source changes supersede some findings below. The current setup and limitations are in [Windows first-build guide](windows-first-build.md). No Windows build has been verified.
+
 # Parware 1.15.7 Windows-readiness audit
 
 ## Scope and verdict
@@ -69,11 +71,11 @@ The fake DLL tests exercise Python contracts only.
   sessions, power loss, close during navigation/initialization, and actual
   WebView2 restore are not tested. Pending history worker tasks and shutdown
   behavior also require stress tests.
-- **Unsupported integrations.** There is no custom download manager, website
-  permission handler, browser-data clearing, profile switcher or automatic crash
-  recovery. Clearing Parware history does not clear WebView2 profile data.
+- **Unsupported integrations.** There is no custom download manager, complete permission/profile management,
+  profile switcher or automatic crash recovery. Permission handling and
+  profile-wide data clearing are now implemented in source but Windows-unverified. Clearing Parware history does not clear WebView2 profile data.
 - **SDK/version and compatibility.** `WEBVIEW2_SDK_DIR` is unpinned and the
-  checker only tests file presence; it cannot establish SDK/Runtime compatibility.
+  checker inspects required interface names and files; it cannot establish SDK/Runtime compatibility.
   PySide6 is constrained to `>=6.8,<7`, not locked to a tested version. The
   Evergreen Runtime registry check does not detect fixed-version deployments.
   No packaged installer, update mechanism or supported release matrix exists.

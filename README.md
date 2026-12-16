@@ -27,6 +27,9 @@ settings pages say so rather than pretending these features work. See the
 [development status and feature checklist](docs/1.15.7-development-status.md),
 [architecture](docs/architecture.md), [Windows readiness audit](docs/windows-readiness-audit.md), and [historical review](docs/code-review-1.15.7.md).
 
+For the detailed, source-reviewed first build, diagnostics and smoke matrix, use the
+[Windows first-build guide](docs/windows-first-build.md).
+
 ## Windows x64 build instructions
 
 Requirements: Windows 10/11 x64, Python 3.13 x64, Visual Studio 2022 C++ build
@@ -43,6 +46,7 @@ python tools\check_environment.py
 cmake -S native -B build\native -G "Visual Studio 17 2022" -A x64
 cmake --build build\native --config Release
 copy /Y "build\native\Release\parware_webview2.dll" "parware\parware_webview2.dll"
+python tools\check_environment.py --require-built
 python -m unittest discover -s tests -v
 python -m parware
 ```
