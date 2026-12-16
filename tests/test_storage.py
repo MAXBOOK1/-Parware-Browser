@@ -1,5 +1,6 @@
 import sqlite3
 import tempfile
+from datetime import datetime, timezone
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -60,3 +61,18 @@ class StorageTests(unittest.TestCase):
         for row in self.store.shortcuts(): self.store.delete_shortcut(row[0])
         self.assertEqual(Store(self.path).shortcuts(), [])
         with self.assertRaises(ValueError): self.store.delete_shortcut(key)
+
+    def test_history_delete_selected_and_time_range(self):
+        with sqlite3.connect(self.path) as db:
+            db.executemany("INSERT INTO history(title,url,visited_at) VALUES(?,?,?)", [
+                ("old", "https://example.org/old", "2020-01-01T00:00:00+00:00"),
+                ("new", "https://example.org/new", "2024-01-01T00:00:00+00:00"),
+                ("latest", "https://example.org/latest", "2025-01-01T00:00:00+00:00")])
+        rows = self.store.history()
+        self.assertEqual([row[1] for row in rows], ["latest", "new", "old"])
+        self.store.delete_history([rows[1][0]])
+        self.assertEqual([row[1] for row in self.store.history()], ["latest", "old"])
+        self.store.clear_history(datetime(2024, 1, 1, tzinfo=timezone.utc))
+        self.assertEqual([row[1] for row in self.store.history()], ["old"])
+        with self.assertRaises(ValueError): self.store.clear_history(datetime(2024, 1, 1))
+        with self.assertRaises(ValueError): self.store.delete_history([])

@@ -158,3 +158,5 @@ extern "C" HRESULT __cdecl pw_navigate(void* handle, const wchar_t* url) { auto 
 extern "C" HRESULT __cdecl pw_back(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->GoBack(); }
 extern "C" HRESULT __cdecl pw_forward(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->GoForward(); }
 extern "C" HRESULT __cdecl pw_reload(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->Reload(); }
+
+extern "C" HRESULT __cdecl pw_stop(void* handle) { auto v = get(handle); auto hr = ready(v); return FAILED(hr) ? hr : v->webview->Stop(); }

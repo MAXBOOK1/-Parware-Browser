@@ -19,6 +19,7 @@ class BrowserTab(QWidget):
         self.ready = self._can_back = self._can_forward = False
         self.navigation = NavigationState()
         self._url = ""
+        self._pending_url = None
         self._title = "New tab"
         self.message = "Starting WebView2…"
         self.closed = False
@@ -40,6 +41,11 @@ class BrowserTab(QWidget):
     def at_home(self): return self.stack.currentWidget() is self.home_page
     @property
     def url(self): return "" if self.at_home else self._url
+    @property
+    def session_url(self):
+        if self.at_home:
+            return self.initial_url if not self.ready else None
+        return self._url or self._pending_url or None
     @property
     def title(self): return "New tab" if self.at_home else self._title
     @property
@@ -70,7 +76,9 @@ class BrowserTab(QWidget):
         self.message = "Ready"
         self.resize_bridge()
         self.changed.emit()
-        if self.initial_url: self.run("navigate", self.initial_url)
+        if self.initial_url:
+            url, self.initial_url = self.initial_url, None
+            self.run("navigate", url)
 
     def on_error(self, message):
         self.message = message
@@ -78,6 +86,7 @@ class BrowserTab(QWidget):
 
     def on_source(self, url):
         self._url = url
+        self._pending_url = None
         self.changed.emit()
 
     def on_title(self, title):
@@ -135,6 +144,7 @@ class BrowserTab(QWidget):
         if method == "reload" and self.at_home:
             self.home_page.refresh_shortcuts(); return
         if method == "navigate":
+            self._pending_url = args[0]
             self._forward_home = False
             self.stack.setCurrentWidget(self.host)
             self.resize_bridge()

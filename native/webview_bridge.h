@@ -18,4 +18,5 @@ __declspec(dllexport) HRESULT __cdecl pw_navigate(void* handle, const wchar_t* u
 __declspec(dllexport) HRESULT __cdecl pw_back(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_forward(void* handle);
 __declspec(dllexport) HRESULT __cdecl pw_reload(void* handle);
+__declspec(dllexport) HRESULT __cdecl pw_stop(void* handle);
 }

@@ -33,6 +33,7 @@ class Store:
                     id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, visited_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS history_recent ON history(id DESC);
+                CREATE INDEX IF NOT EXISTS history_visited ON history(visited_at DESC, id DESC);
                 CREATE TABLE IF NOT EXISTS shortcuts (
                     id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL UNIQUE
                 );
@@ -57,11 +58,25 @@ class Store:
         if not 1 <= limit <= 5000:
             raise ValueError("History limit must be between 1 and 5000.")
         with closing(self._connect()) as db:
-            return db.execute("SELECT id,title,url,visited_at FROM history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return db.execute("SELECT id,title,url,visited_at FROM history ORDER BY visited_at DESC, id DESC LIMIT ?", (limit,)).fetchall()
 
-    def clear_history(self):
+    def delete_history(self, ids):
+        ids = tuple(ids)
+        if not ids or len(ids) > 5000 or any(type(value) is not int or value < 1 for value in ids):
+            raise ValueError("Invalid history selection.")
         with closing(self._connect()) as db, db:
-            db.execute("DELETE FROM history")
+            db.executemany("DELETE FROM history WHERE id=?", ((value,) for value in ids))
+
+    def clear_history(self, since=None):
+        if since is not None:
+            if not isinstance(since, datetime) or since.tzinfo is None or since.utcoffset() is None:
+                raise ValueError("History cutoff must be timezone-aware.")
+            since = since.astimezone(timezone.utc).isoformat()
+        with closing(self._connect()) as db, db:
+            if since is None:
+                db.execute("DELETE FROM history")
+            else:
+                db.execute("DELETE FROM history WHERE visited_at>=?", (since,))
 
     def bookmarks(self):
         with closing(self._connect()) as db:

@@ -11,6 +11,8 @@ AR = {
     "Rounded": "مستدير", "Square": "مربع", "Interface density": "كثافة الواجهة", "Compact": "مضغوطة",
     "Comfortable": "مريحة", "Spacious": "واسعة", "Font size": "حجم الخط", "Toolbar buttons": "أزرار شريط الأدوات",
     "Search bookmarks": "البحث في المفضلة", "Search history": "البحث في السجل",
+    "Delete selected": "حذف المحدد", "Clear history": "مسح السجل", "Last hour": "الساعة الأخيرة", "Last 24 hours": "آخر 24 ساعة", "All time": "كل الوقت", "Time range": "النطاق الزمني", "Delete browsing history for this time range?": "هل تريد حذف سجل التصفح لهذا النطاق الزمني؟",
+    "Restore previous session": "استعادة الجلسة السابقة", "Stop loading": "إيقاف التحميل",
     "On startup": "عند بدء التشغيل", "Specific page": "صفحة محددة", "Startup page URL": "عنوان صفحة بدء التشغيل", "Save": "حفظ",
     "Main menu": "القائمة الرئيسية", "About Parware": "حول Parware",
     "Parware 1.15.7\nInterface: PySide6 / Qt {version}\nEngine: Microsoft Edge WebView2 (runtime required)\nThis development build is not yet verified on Windows.": "Parware 1.15.7\nالواجهة: PySide6 / Qt {version}\nالمحرك: Microsoft Edge WebView2 (يتطلب وقت التشغيل)\nلم يتم التحقق من هذا الإصدار التطويري على Windows بعد.",

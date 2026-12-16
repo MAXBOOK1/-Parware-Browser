@@ -30,7 +30,7 @@ class Preferences:
     show_history: bool = True
 
     def validate(self):
-        choices = {"startup_mode": ("newtab", "specific"), "theme": ("dark", "light"), "language": ("en", "ar"),
+        choices = {"startup_mode": ("newtab", "specific", "restore"), "theme": ("dark", "light"), "language": ("en", "ar"),
                    "toolbar_position": ("top", "bottom"), "tab_position": ("top", "bottom"),
                    "tab_shape": ("rounded", "square"), "density": ("compact", "comfortable", "spacious")}
         for name, allowed in choices.items():

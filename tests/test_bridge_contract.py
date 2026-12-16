@@ -35,6 +35,7 @@ class DLL:
         self.pw_back = Function(lambda *args: 0)
         self.pw_forward = Function(lambda *args: 0)
         self.pw_reload = Function(lambda *args: 0)
+        self.pw_stop = Function(lambda handle: self.calls.append(("stop", handle.value)) or 0)
     def create(self, hwnd, profile, callback, context, result):
         self.callback = callback
         ctypes.cast(result, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.c_void_p(123)
@@ -55,6 +56,7 @@ with tempfile.TemporaryDirectory() as temp:
         dll.callback(None, 4, "failure", -1)
         assert observed == [("start", "42"), ("done", "42", True), ("error", "failure (code 0xFFFFFFFF)")], observed
         view.navigate("https://example.org/")
+        view.stop()
         errors = []
         def wrong_thread():
             try: view.back()
@@ -63,7 +65,7 @@ with tempfile.TemporaryDirectory() as temp:
         thread.start(); thread.join()
         assert errors and "GUI thread" in errors[0], errors
         view.close(); view.close()
-        assert dll.calls == [("navigate", "https://example.org/"), ("destroy", 123)], dll.calls
+        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")

@@ -2,7 +2,7 @@ from pathlib import Path
 import logging
 import sqlite3
 
-from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, Signal, Qt, qVersion
+from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, QTimer, Signal, Qt, qVersion
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QTabWidget, QToolBar)
 
@@ -10,6 +10,8 @@ from .address import resolve_address
 from .customization import CustomizationDialog
 from .i18n import tr
 from .preferences import Preferences, PreferenceStore
+from .session import Session, SessionStore
+from .storage import validate_url
 from .library import LibraryDialog
 from .storage import Store
 from .tab import BrowserTab
@@ -45,11 +47,18 @@ class BrowserWindow(QMainWindow):
         self._closing = False
         self._displayed_tab = None
         self._recently_closed = []
+        self._restoring = True
+        self._session_error = ""
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
         self.profile = Path(root) / "WebView2" if root else None
         self.preference_store = PreferenceStore(Path(root) / "preferences.json") if root else None
+        self.session_store = SessionStore(Path(root) / "session.json") if root else None
+        self.session_timer = QTimer(self)
+        self.session_timer.setSingleShot(True)
+        self.session_timer.setInterval(750)
+        self.session_timer.timeout.connect(self.save_session)
         self.preferences = Preferences()
         self._preferences_error = ""
         try:
@@ -73,6 +82,8 @@ class BrowserWindow(QMainWindow):
         self.tabs.tabBar().customContextMenuRequested.connect(self.tab_menu)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.refresh)
+        self.tabs.currentChanged.connect(self.schedule_session)
+        self.tabs.tabBar().tabMoved.connect(self.schedule_session)
         self.setCentralWidget(self.tabs)
         bar = self.bar = QToolBar("Navigation", self)
         bar.setMovable(False)
@@ -80,6 +91,7 @@ class BrowserWindow(QMainWindow):
         self.back_action = self._action(bar, "←", "Back", self.back, "Alt+Left")
         self.forward_action = self._action(bar, "→", "Forward", self.forward, "Alt+Right")
         self.reload_action = self._action(bar, "↻", "Reload", self.reload, "Ctrl+R")
+        self.stop_action = self._action(bar, "✕", "Stop loading", self.stop, "")
         self.home_action = self._action(bar, "⌂", "Home", self.home, "Alt+Home")
         self.address = QLineEdit(self)
         self.address.setPlaceholderText("Search or enter a web address")
@@ -96,18 +108,29 @@ class BrowserWindow(QMainWindow):
         self.menu_action = self._action(bar, "☰", "Main menu", self.show_menu, "Alt+M")
         self._shortcut("Ctrl+W", self.close_current_tab)
         self._shortcut("Ctrl+Shift+T", self.reopen_tab)
+        self._shortcut("Ctrl+Shift+Delete", self.clear_history_dialog)
         self._shortcut("Ctrl+L", self._focus_address)
         self.apply_preferences()
-        self.new_tab(self.preferences.startup_url if self.preferences.startup_mode == "specific" else None)
+        restored = None
+        if self.preferences.startup_mode == "restore" and self.session_store:
+            try: restored = self.session_store.load()
+            except (OSError, ValueError) as exc: self._session_error = str(exc)
+        if restored:
+            for url in restored.tabs: self.new_tab(url)
+            self.tabs.setCurrentIndex(restored.selected)
+        else:
+            self.new_tab(self.preferences.startup_url if self.preferences.startup_mode == "specific" else None)
+        self._restoring = False
         self.refresh()
+        if self._session_error: self.show_error(f"Session restore unavailable: {self._session_error}")
         if self._preferences_error:
             self.statusBar().showMessage(self.t("Preferences could not be loaded: {error}", error=self._preferences_error))
         elif self._storage_error: self.statusBar().showMessage(self._storage_error)
 
     def _action(self, bar, label, tooltip, slot, shortcut):
         action = QAction(label, self)
-        action.setToolTip(f"{tooltip} ({shortcut})")
-        action.setShortcut(QKeySequence(shortcut))
+        action.setToolTip(f"{tooltip} ({shortcut})" if shortcut else tooltip)
+        if shortcut: action.setShortcut(QKeySequence(shortcut))
         action.triggered.connect(slot)
         bar.addAction(action)
         return action
@@ -131,6 +154,7 @@ class BrowserWindow(QMainWindow):
         index = self.tabs.addTab(tab, "New tab")
         self.tabs.setCurrentIndex(index)
         self.refresh()
+        self.schedule_session()
 
     def refresh_shortcuts(self):
         for index in range(self.tabs.count()):
@@ -151,6 +175,7 @@ class BrowserWindow(QMainWindow):
         if not self.tabs.count() and not self._closing:
             self.new_tab()
         self.refresh()
+        self.schedule_session()
 
     def reopen_tab(self):
         if self._recently_closed:
@@ -184,6 +209,7 @@ class BrowserWindow(QMainWindow):
         self.tabs.setTabText(index, ("◌ " if tab.loading else "") + title[:32])
         self.tabs.setTabToolTip(index, tab.url or tab.message)
         if tab is self.current(): self.refresh()
+        self.schedule_session()
 
     def refresh(self, *_):
         if not hasattr(self, "address"): return
@@ -198,6 +224,7 @@ class BrowserWindow(QMainWindow):
         self.back_action.setEnabled(ready and tab.can_back)
         self.forward_action.setEnabled(ready and tab.can_forward)
         self.reload_action.setEnabled(ready)
+        self.stop_action.setEnabled(bool(ready and tab.loading))
         self.home_action.setEnabled(ready)
         self.bookmark_action.setEnabled(bool(ready and self.store and tab.url.startswith(("https://", "http://"))))
         self.library_action.setEnabled(bool(self.store))
@@ -232,6 +259,7 @@ class BrowserWindow(QMainWindow):
     def back(self): self.run("back")
     def forward(self): self.run("forward")
     def reload(self): self.run("reload")
+    def stop(self): self.run("stop")
 
     def bookmark_current(self):
         tab = self.current()
@@ -243,12 +271,24 @@ class BrowserWindow(QMainWindow):
 
     def open_library(self, kind):
         if not self.store: return
-        dialog = LibraryDialog(self.store, kind, self, language=self.preferences.language)
+        dialog = LibraryDialog(self.store, kind, self, language=self.preferences.language, history_pool=self.pool)
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.url:
             if not self.current() or not self.current().ready:
                 self.show_error(self.t("Browser is not ready to navigate."))
             else:
                 self.run("navigate", dialog.url)
+
+    def clear_history_dialog(self):
+        if not self.store: return
+        dialog = LibraryDialog(self.store, "history", self, language=self.preferences.language, history_pool=self.pool)
+        # Prompt after the dialog starts; writes and removal share the same worker queue.
+        def prompt_when_ready():
+            if dialog.busy:
+                QTimer.singleShot(50, prompt_when_ready)
+            elif dialog.isVisible():
+                dialog.clear_history()
+        QTimer.singleShot(0, prompt_when_ready)
+        dialog.exec()
 
     def bookmarks(self): self.open_library("bookmarks")
     def history(self): self.open_library("history")
@@ -294,8 +334,18 @@ class BrowserWindow(QMainWindow):
         except (OSError, ValueError) as exc:
             self.show_error(self.t("Preferences could not be saved: {error}", error=str(exc)))
             return False
+        previous = self.preferences
         self.preferences = preferences
+        if previous.startup_mode == "restore" and preferences.startup_mode != "restore" and self.session_store:
+            self.session_timer.stop()
+            try:
+                self.session_store.clear()
+                self._session_error = ""
+            except OSError as exc:
+                self._session_error = str(exc)
+                self.show_error(f"Could not remove saved session: {exc}")
         self.apply_preferences()
+        self.schedule_session()
         return True
 
     def apply_preferences(self):
@@ -313,11 +363,11 @@ class BrowserWindow(QMainWindow):
         self.forward_action.setText("←" if p.language == "ar" else "→")
         self.library_action.setText(self.t("Bookmarks")); self.history_action.setText(self.t("History"))
         for action, name, shortcut in ((self.back_action, "Back", "Alt+Left"), (self.forward_action, "Forward", "Alt+Right"),
-                (self.reload_action, "Reload", "Ctrl+R"), (self.home_action, "Home", "Alt+Home"),
+                (self.reload_action, "Reload", "Ctrl+R"), (self.stop_action, "Stop loading", ""), (self.home_action, "Home", "Alt+Home"),
                 (self.bookmark_action, "Bookmark current page", "Ctrl+D"), (self.library_action, "Manage bookmarks", "Ctrl+Shift+B"),
                 (self.history_action, "Browsing history", "Ctrl+H"), (self.new_action, "New tab", "Ctrl+T"),
                 (self.customize_action, "Customize", "Ctrl+,"), (self.menu_action, "Main menu", "Alt+M")):
-            action.setToolTip(f"{self.t(name)} ({shortcut})")
+            action.setToolTip(f"{self.t(name)} ({shortcut})" if shortcut else self.t(name))
             action.setStatusTip(self.t(name))
             button = self.bar.widgetForAction(action)
             if button: button.setAccessibleName(self.t(name))
@@ -330,7 +380,27 @@ class BrowserWindow(QMainWindow):
             self.tab_changed(tab)
         self.refresh()
 
+    def schedule_session(self, *_):
+        if not self._restoring and not self._closing and not self._session_error and self.preferences.startup_mode == "restore" and self.session_store:
+            self.session_timer.start()
+
+    def save_session(self):
+        if self.preferences.startup_mode != "restore" or not self.session_store or self._session_error or not self.tabs.count(): return
+        urls = []
+        for index in range(self.tabs.count()):
+            url = self.tabs.widget(index).session_url
+            try:
+                if url and validate_url(url) != url: url = None
+            except ValueError: url = None
+            urls.append(url)
+        try:
+            self.session_store.save(Session(tuple(urls), self.tabs.currentIndex()))
+        except (ValueError, OSError) as exc:
+            self.show_error(f"Could not save session: {exc}")
+
     def closeEvent(self, event):
+        self.session_timer.stop()
+        self.save_session()
         self._closing = True
         for index in range(self.tabs.count()):
             self.tabs.widget(index).shutdown()

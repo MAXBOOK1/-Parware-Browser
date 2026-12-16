@@ -33,6 +33,7 @@ if QApplication:
         def back(self): self.calls.append(("back",))
         def forward(self): self.calls.append(("forward",))
         def reload(self): self.calls.append(("reload",))
+        def stop(self): self.calls.append(("stop",))
         def resize(self, width, height): self.calls.append(("resize", width, height))
         def close(self): self.closed = True
 
@@ -193,3 +194,20 @@ class WindowTests(unittest.TestCase):
             self.assertIn("Beta", visible[0])
         finally:
             dialog.close()
+
+    def test_session_save_and_restore_tabs(self):
+        self.assertTrue(self.window.update_preferences(startup_mode="restore"))
+        self.bridge.ready.emit()
+        self.tab.run("navigate", "https://example.org/")
+        self.bridge.source_changed.emit("https://example.org/")
+        self.window.new_tab()
+        self.window.save_session()
+        saved = self.window.session_store.load()
+        self.assertEqual(saved.tabs, ("https://example.org/", None))
+        self.assertEqual(saved.selected, 1)
+        other = BrowserWindow(Path("unused.dll"))
+        try:
+            self.assertEqual(other.tabs.count(), 2)
+            self.assertEqual(other.tabs.currentIndex(), 1)
+        finally:
+            other.close()

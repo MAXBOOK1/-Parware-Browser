@@ -24,7 +24,7 @@ class CustomizationDialog(QDialog):
         self.form = QFormLayout(); outer.addLayout(self.form)
         self.combos = {}
         self.combo_choices = {
-            "startup_mode": (("newtab", "New tab"), ("specific", "Specific page")),
+            "startup_mode": (("newtab", "New tab"), ("specific", "Specific page"), ("restore", "Restore previous session")),
             "theme": (("dark", "Dark"), ("light", "Light")),
             "language": (("en", "English"), ("ar", "Arabic")),
             "toolbar_position": (("top", "Top"), ("bottom", "Bottom")),
