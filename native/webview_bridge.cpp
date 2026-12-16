@@ -6,6 +6,8 @@
 #include <WebView2.h>
 #include <wrl.h>
 #include <memory>
+#include <map>
+#include <limits>
 #include <new>
 #include <string>
 
@@ -13,6 +15,10 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
 namespace {
+struct PendingPermission {
+    ComPtr<ICoreWebView2PermissionRequestedEventArgs> args;
+    ComPtr<ICoreWebView2Deferral> deferral;
+};
 struct View {
     HWND child = nullptr;
     ParwareCallback callback = nullptr;
@@ -24,6 +30,27 @@ struct View {
     ComPtr<ICoreWebView2_4> download_webview;
     EventRegistrationToken download_token{};
     bool download_registered = false;
+    EventRegistrationToken permission_token{};
+    bool permission_registered = false;
+    int next_permission = 1;
+    std::map<int, PendingPermission> permissions;
+    HRESULT respond_permission(int id, bool allow) {
+        auto it = permissions.find(id);
+        if (it == permissions.end()) return E_INVALIDARG;
+        auto pending = std::move(it->second);
+        permissions.erase(it); // Remove before completing: completion may reenter.
+        HRESULT state_hr = pending.args->put_State(allow ? COREWEBVIEW2_PERMISSION_STATE_ALLOW : COREWEBVIEW2_PERMISSION_STATE_DENY);
+        if (FAILED(state_hr)) pending.args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+        HRESULT complete_hr = pending.deferral->Complete();
+        return FAILED(state_hr) ? state_hr : complete_hr;
+    }
+    void cancel_permissions() {
+        while (!permissions.empty()) {
+            int id = permissions.begin()->first;
+            respond_permission(id, false);
+            emit(13, L"", id);
+        }
+    }
     EventRegistrationToken source_token{}, navigation_token{}, history_token{}, starting_token{}, title_token{}, process_token{};
     bool source_registered = false, navigation_registered = false, history_registered = false;
     bool starting_registered = false, title_registered = false, process_registered = false;
@@ -41,6 +68,9 @@ struct View {
     void close() {
         if (closed) return;
         closed = true;
+        cancel_permissions();
+        if (permission_registered && webview) webview->remove_PermissionRequested(permission_token);
+        permission_registered = false;
         if (download_registered && download_webview) download_webview->remove_DownloadStarting(download_token);
         download_registered = false;
         download_webview.Reset();
@@ -66,6 +96,7 @@ void attach(const Handle& v) {
     HRESULT hr = v->webview->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [v](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
             if (v->closed) return S_OK;
+            v->cancel_permissions();
             UINT64 id = 0; args->get_NavigationId(&id);
             auto id_text = std::to_wstring(id); v->emit(6, id_text.c_str()); return S_OK;
         }).Get(), &v->starting_token);
@@ -83,6 +114,7 @@ void attach(const Handle& v) {
     hr = v->webview->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
         [v](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
             if (v->closed) return S_OK;
+            v->cancel_permissions();
             COREWEBVIEW2_PROCESS_FAILED_KIND kind{}; args->get_ProcessFailedKind(&kind);
             v->emit(9, L"WebView2 process failed", static_cast<int>(kind)); return S_OK;
         }).Get(), &v->process_token);
@@ -111,6 +143,48 @@ void attach(const Handle& v) {
         [v](ICoreWebView2*, IUnknown*) -> HRESULT { if (!v->closed) v->history(); return S_OK; }).Get(), &v->history_token);
     if (FAILED(hr)) { v->error(L"Could not subscribe to history events", hr); return; }
     v->history_registered = true;
+    // Fail closed if the runtime cannot keep app-managed decisions out of its
+    // own profile. Never hand an unattended request to WebView2's default UI.
+    hr = v->webview->add_PermissionRequested(Callback<ICoreWebView2PermissionRequestedEventHandler>(
+        [v](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
+            if (v->closed || !args) return S_OK;
+            ComPtr<ICoreWebView2PermissionRequestedEventArgs3> extended;
+            COREWEBVIEW2_PERMISSION_KIND kind{};
+            BOOL gesture = FALSE;
+            LPWSTR raw_uri = nullptr;
+            ComPtr<ICoreWebView2Deferral> deferral;
+            if (FAILED(args->QueryInterface(IID_PPV_ARGS(&extended))) ||
+                FAILED(extended->put_SavesInProfile(FALSE)) ||
+                FAILED(args->get_PermissionKind(&kind)) || FAILED(args->get_IsUserInitiated(&gesture)) ||
+                FAILED(args->get_Uri(&raw_uri)) || !raw_uri || v->permissions.size() >= 16 ||
+                v->next_permission == std::numeric_limits<int>::max() || FAILED(args->GetDeferral(&deferral)) || !deferral) {
+                if (raw_uri) CoTaskMemFree(raw_uri);
+                args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                if (deferral) deferral->Complete();
+                return S_OK;
+            }
+            int id = v->next_permission++;
+            try {
+                std::wstring uri(raw_uri);
+                CoTaskMemFree(raw_uri); raw_uri = nullptr;
+                if (uri.size() > 8192 || uri.find(L'\n') != std::wstring::npos || uri.find(L'\r') != std::wstring::npos) {
+                    args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                    deferral->Complete(); return S_OK;
+                }
+                auto text = std::to_wstring(static_cast<int>(kind)) + L"\n" + (gesture ? L"1\n" : L"0\n") + uri;
+                PendingPermission pending; pending.args = args; pending.deferral = deferral;
+                v->permissions.emplace(id, std::move(pending));
+                v->emit(12, text.c_str(), id);
+            } catch (...) {
+                if (raw_uri) CoTaskMemFree(raw_uri);
+                auto it = v->permissions.find(id);
+                if (it != v->permissions.end()) v->respond_permission(id, false);
+                else { args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY); deferral->Complete(); }
+            }
+            return S_OK;
+        }).Get(), &v->permission_token);
+    if (FAILED(hr)) { v->error(L"Could not subscribe to permission requests", hr); return; }
+    v->permission_registered = true;
     // Observational only: do not suppress the WebView2 default download dialog
     // or change its destination. Older runtimes may not expose this interface.
     if (SUCCEEDED(v->webview.As(&v->download_webview))) {
@@ -216,4 +290,10 @@ extern "C" HRESULT __cdecl pw_clear_website_data(void* handle, int kind) {
                 v->emit(10, L"", static_cast<int>(result));
                 return S_OK;
             }).Get());
+}
+
+extern "C" HRESULT __cdecl pw_permission_response(void* handle, int id, int allow) {
+    auto v = get(handle);
+    if (!v || v->closed || id <= 0 || (allow != 0 && allow != 1)) return E_INVALIDARG;
+    return v->respond_permission(id, allow == 1);
 }

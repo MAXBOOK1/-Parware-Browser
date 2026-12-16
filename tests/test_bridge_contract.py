@@ -37,6 +37,7 @@ class DLL:
         self.pw_forward = Function(lambda *args: 0)
         self.pw_reload = Function(lambda *args: 0)
         self.pw_stop = Function(lambda handle: self.calls.append(("stop", handle.value)) or 0)
+        self.pw_permission_response = Function(lambda handle, ident, allow: self.calls.append(("permission", ident, allow)) or 0)
         self.pw_clear_website_data = Function(lambda handle, kind: self.calls.append(("clear", handle.value, kind)) or 0)
         self.pw_open_downloads = Function(lambda handle: self.calls.append(("downloads", handle.value)) or 0)
     def destroy(self, handle):
@@ -63,6 +64,8 @@ with tempfile.TemporaryDirectory() as temp:
         view.error.connect(lambda text: observed.append(("error", text)))
         view.website_data_cleared.connect(lambda result: observed.append(("cleared", result)))
         view.download_started.connect(lambda: observed.append(("download",)))
+        view.permission_requested.connect(lambda *args: observed.append(("permission", *args)))
+        view.permission_canceled.connect(lambda ident: observed.append(("permission-canceled", ident)))
         app.processEvents()
         assert observed == [], observed  # Nothing until the caller arms delivery.
         view.activate()
@@ -82,6 +85,17 @@ with tempfile.TemporaryDirectory() as temp:
         dll.callback(None, 11, "", 0)
         app.processEvents()
         assert observed[-1] == ("download",)
+        dll.callback(None, 12, "2\n1\nhttps://example.com/", 7)
+        dll.callback(None, 13, "", 7)
+        app.processEvents()
+        assert observed[-2:] == [("permission", 7, 2, "https://example.com/", True), ("permission-canceled", 7)]
+        view.permission_response(7, False)
+        dll.callback(None, 12, "malformed", 8)
+        app.processEvents()
+        assert ("permission", 8, 0) in dll.calls
+        try: view.permission_response(9, 1)
+        except ValueError: pass
+        else: raise AssertionError("non-boolean permission response accepted")
         try: view.clear_website_data(99)
         except ValueError: pass
         else: raise AssertionError("invalid clear kind accepted")
@@ -97,13 +111,13 @@ with tempfile.TemporaryDirectory() as temp:
             foreign.start(); foreign.join()
             assert logged.call_count == 1
         app.processEvents()
-        assert len(observed) == 6, observed
+        assert len(observed) == 8, observed
         dll.callback(None, 2, "https://late.example/", 0)
         dll.on_destroy = view.close  # Test reentrant close while native destroy runs.
         view.close(); view.close()
         app.processEvents()
-        assert len(observed) == 6, observed
-        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("destroy", 123)], dll.calls
+        assert len(observed) == 8, observed
+        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("permission", 7, 0), ("permission", 8, 0), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")

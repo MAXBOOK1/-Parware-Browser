@@ -154,6 +154,10 @@ class CustomizationDialog(QDialog):
         self.descriptions = {}
         for key in ("privacy", "permissions", "downloads", "extensions", "performance", "system", "engine", "media", "about"):
             label = QLabel(self); label.setWordWrap(True); self.pages[key].addWidget(label); self.descriptions[key] = label
+        self.permission_review_button = QPushButton(self)
+        self.permission_review_button.clicked.connect(lambda: self.browser_window.permission_coordinator.show_review(self))
+        self.permission_review_button.setEnabled(self.browser_window.permission_coordinator.store is not None)
+        self.pages["permissions"].addWidget(self.permission_review_button)
         self.clear_website_button = QPushButton(self)
         self.clear_website_button.clicked.connect(self.clear_website_data)
         self.pages["privacy"].addWidget(self.clear_website_button)
@@ -187,7 +191,7 @@ class CustomizationDialog(QDialog):
             self.checks[key].setText(self.t(title))
         descriptions = {
             "privacy": "Parware history is separate from WebView2 website data. Clear cookies, disk cache or site data for the shared WebView2 profile below. Tracking protection and per-site cookie controls are not implemented.",
-            "permissions": "Per-site permission management is not implemented. WebView2 defaults apply.",
+            "permissions": "Review Parware-managed decisions below. Allow requires confirmation on each request. Existing WebView2 profile decisions are not shown or reset.",
             "downloads": "Open the WebView2 download dialog from the main menu or with Ctrl+J. A separate Parware download manager is not implemented. Availability depends on the WebView2 runtime.",
             "extensions": "Extension management is not implemented in this WebView2 integration.",
             "performance": "Process and performance measurements are not implemented.",
@@ -197,6 +201,7 @@ class CustomizationDialog(QDialog):
             "about": "Parware 1.15.7 · PySide6 / Qt · Microsoft Edge WebView2\nDevelopment build; Windows integration has not been verified.",
         }
         for key, text in descriptions.items(): self.descriptions[key].setText(self.t(text))
+        self.permission_review_button.setText(self.t("Review website permissions…"))
         self.clear_website_button.setText(self.t("Clear WebView2 website data…"))
         self.history_button.setText(self.t("Open history")); self.clear_button.setText(self.t("Clear history"))
         self.bookmarks_button.setText(self.t("Manage bookmarks")); self.startup_save.setText(self.t("Save"))

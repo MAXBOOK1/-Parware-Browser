@@ -34,6 +34,8 @@ class WebViewBridge(QObject):
     process_failed = Signal(int)
     website_data_cleared = Signal(int)
     download_started = Signal()
+    permission_requested = Signal(int, int, str, bool)
+    permission_canceled = Signal(int)
     error = Signal(str)
     history_changed = Signal(bool, bool)
 
@@ -78,6 +80,7 @@ class WebViewBridge(QObject):
         dll.pw_create.restype = HRESULT
         dll.pw_destroy.argtypes = [ctypes.c_void_p]; dll.pw_destroy.restype = None
         dll.pw_resize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_resize.restype = HRESULT
+        dll.pw_permission_response.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_permission_response.restype = HRESULT
         dll.pw_clear_website_data.argtypes = [ctypes.c_void_p, ctypes.c_int]; dll.pw_clear_website_data.restype = HRESULT
         dll.pw_navigate.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]; dll.pw_navigate.restype = HRESULT
         for name in ("pw_back", "pw_forward", "pw_reload", "pw_stop", "pw_open_downloads"):
@@ -137,6 +140,17 @@ class WebViewBridge(QObject):
             self.website_data_cleared.emit(value)
         elif event == 11:
             self.download_started.emit()
+        elif event == 12:
+            try:
+                kind, gesture, uri = text.split("\n", 2)
+                if gesture not in ("0", "1") or value <= 0:
+                    raise ValueError("Invalid permission request")
+                self.permission_requested.emit(value, int(kind), uri, gesture == "1")
+            except (ValueError, OverflowError):
+                try: self.permission_response(value, False)
+                except BridgeError: log.exception("Could not reject malformed permission request")
+        elif event == 13:
+            self.permission_canceled.emit(value)
 
     def _call(self, name, *args):
         require_gui_thread()
@@ -150,6 +164,10 @@ class WebViewBridge(QObject):
     def reload(self): self._call("reload")
     def stop(self): self._call("stop")
     def open_downloads(self): self._call("open_downloads")
+    def permission_response(self, request_id, allow):
+        if type(request_id) is not int or request_id <= 0 or type(allow) is not bool:
+            raise ValueError("Invalid permission response")
+        self._call("permission_response", request_id, int(allow))
     def clear_website_data(self, kind):
         if type(kind) is not int or kind not in (1, 2, 3):
             raise ValueError("Invalid website data kind")

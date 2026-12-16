@@ -10,6 +10,8 @@ from .address import resolve_address
 from .customization import CustomizationDialog
 from .i18n import tr
 from .preferences import Preferences, PreferenceStore
+from .permissions import PermissionStore
+from .permission_ui import PermissionCoordinator
 from .session import Session, SessionStore
 from .storage import validate_url
 from .library import LibraryDialog
@@ -57,6 +59,7 @@ class BrowserWindow(QMainWindow):
         self.pool.setMaxThreadCount(1)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
         self.profile = Path(root) / "WebView2" if root else None
+        self.permission_coordinator = PermissionCoordinator(self, PermissionStore(Path(root) / "permissions.sqlite3") if root else None)
         self.preference_store = PreferenceStore(Path(root) / "preferences.json") if root else None
         self.session_store = SessionStore(Path(root) / "session.json") if root else None
         self.session_timer = QTimer(self)
@@ -157,6 +160,7 @@ class BrowserWindow(QMainWindow):
             self.statusBar().showMessage(self.t("No writable application data location is available."))
             return
         tab = BrowserTab(self._dll_path, self.profile, url, self.store, self.preferences.language, self.tabs, runtime=self._runtime)
+        self.permission_coordinator.attach(tab)
         tab.shortcuts_changed.connect(self.refresh_shortcuts)
         tab.website_data_cleared.connect(lambda code, t=tab: self.website_data_finished(t, code))
         tab.disposed.connect(lambda t=tab: self.website_data_abandoned(t))

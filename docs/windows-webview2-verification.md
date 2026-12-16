@@ -69,17 +69,25 @@ Use an isolated Windows test account and profile; do not use real private data.
       Test errors, duplicate paths, permissions, cancellation and shutdown. Do
       not show a progress UI until actual events and lifecycle have been verified.
 
-## Permissions — not integrated yet
+## Permissions — implemented in source; Windows verification required
 
 - [ ] Trigger geolocation, camera/microphone and notifications using the fixture.
-      Record WebView2/OS behavior; Parware currently does not intercept or save
-      per-origin decisions. Prompt availability depends on device, OS settings,
-      secure-context rules and runtime version.
-- [ ] Future implementation must test top-level and iframe origins, port and
-      scheme normalization, deferrals, concurrent requests, app closure during a
-      prompt, allow/deny/default behavior, persistence and profile settings.
-      Unsupported categories must remain unexposed; never claim blocking works
-      until verified against real requests.
+      Verify real event delivery, explicit allow, deny, saved deny, Ask after
+      reset, saved allow requiring confirmation again, and OS-level denial.
+      Notification availability, hardware and prompts depend on runtime, OS,
+      secure context and permissions. No permission category is Windows-verified.
+- [ ] Test top-level and cross-origin iframe requests, duplicate/concurrent
+      requests, navigation while pending, closing a tab/window, process failure,
+      timeout, and an inaccessible or corrupted permissions database. Inspect
+      native deferrals for completion and leaked callbacks with a debugger.
+- [ ] Test with fresh and existing WebView2 profiles. Previously saved WebView2
+      profile decisions can suppress future events and are not shown or reset by
+      Parware's review UI. The application cannot guarantee interception of
+      grants already stored in that profile. Versioned `SavesInProfile` support
+      is required; when unavailable, event handling attempts to deny requests.
+- [ ] Run the opt-in geolocation test below with location services enabled. It
+      requires a runtime which raises a permission event for loopback; absence
+      of the event is a failed test, not simulated success.
 
 ## Site data — implemented in source; not Windows-verified
 
@@ -115,7 +123,8 @@ python -m unittest discover -s integration_tests -v
 
 It creates a visible native Qt host, initializes the actual bridge, navigates to
 an ephemeral loopback fixture, opens the default download dialog, requests a
-cookie clear in a temporary profile, and closes the controller twice. This is a smoke
+cookie clear in a temporary profile, and closes the controller twice. A second
+test requests real loopback geolocation and denies the actual permission event. This is a smoke
 test only: it does not test process teardown, resource leaks, session restore,
 media, downloads, permissions, PiP or casting. A skip is not a pass. It has not
 been executed on Windows in this environment. Do not set `QT_QPA_PLATFORM` to

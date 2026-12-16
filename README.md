@@ -16,9 +16,11 @@ current environment.** Qt WebEngine is not used.
 - Per-user profiles through WebView2; native error and process-failure events.
 - Main-menu/Ctrl+J entry for WebView2's own downloads dialog (Windows-unverified).
 - Profile-wide WebView2 cookie, disk-cache and site-data clearing (Windows-unverified).
+- App-managed website permission prompts and saved decisions (Windows-unverified;
+  existing WebView2 profile decisions can bypass events).
 
 All browser UI and native integrations still need Windows testing. A custom download manager,
-site permission management, privacy protections, extensions, performance tools
+complete permission/profile management, privacy protections, extensions, performance tools
 and several other requested capabilities are **not implemented**. Unsupported
 settings pages say so rather than pretending these features work. See the
 [development status and feature checklist](docs/1.15.7-development-status.md),

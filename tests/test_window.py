@@ -28,6 +28,8 @@ if QApplication:
         process_failed = Signal(int)
         website_data_cleared = Signal(int)
         download_started = Signal()
+        permission_requested = Signal(int, int, str, bool)
+        permission_canceled = Signal(int)
         error = Signal(str)
         def __init__(self, *_args):
             super().__init__(); self.calls = []; self.closed = False
@@ -38,6 +40,7 @@ if QApplication:
         def reload(self): self.calls.append(("reload",))
         def stop(self): self.calls.append(("stop",))
         def open_downloads(self): self.calls.append(("open_downloads",))
+        def permission_response(self, ident, allow): self.calls.append(("permission_response", ident, allow))
         def clear_website_data(self, kind): self.calls.append(("clear_website_data", kind))
         def resize(self, width, height): self.calls.append(("resize", width, height))
         def close(self): self.closed = True
@@ -65,6 +68,18 @@ class WindowTests(unittest.TestCase):
         self.window.pool.waitForDone()
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+
+    def test_permission_prompt_canceled_on_navigation_and_never_auto_allows(self):
+        self.bridge.ready.emit()
+        self.tab.run("navigate", "https://example.com/")
+        self.bridge.permission_requested.emit(7, 2, "https://example.com/path", True)
+        self.window.permission_coordinator.pool.waitForDone()
+        self.app.processEvents()
+        self.assertIn((self.tab, 7), self.window.permission_coordinator.pending)
+        self.assertNotIn(("permission_response", 7, True), self.bridge.calls)
+        self.bridge.permission_canceled.emit(7)
+        self.assertNotIn((self.tab, 7), self.window.permission_coordinator.pending)
+        self.assertNotIn(("permission_response", 7, True), self.bridge.calls)
 
     def test_website_data_clearing_completion_failure_and_abandoned(self):
         self.bridge.ready.emit()

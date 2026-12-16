@@ -15,6 +15,8 @@ class BrowserTab(QWidget):
     website_data_cleared = Signal(int)
     disposed = Signal()
     website_data_interrupted = Signal()
+    permission_requested = Signal(int, int, str, bool)
+    permission_canceled = Signal(int)
 
     def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None, runtime=None):
         super().__init__(parent)
@@ -74,6 +76,8 @@ class BrowserTab(QWidget):
             self.bridge.process_failed.connect(self.on_process_failed)
             self.bridge.website_data_cleared.connect(self.website_data_cleared.emit)
             self.bridge.download_started.connect(self.on_download_started)
+            self.bridge.permission_requested.connect(self.permission_requested.emit)
+            self.bridge.permission_canceled.connect(self.permission_canceled.emit)
             self.bridge.activate()
         except (BridgeError, OSError, RuntimeError) as exc:
             if self.bridge:

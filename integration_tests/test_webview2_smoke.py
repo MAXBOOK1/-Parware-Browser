@@ -27,7 +27,25 @@ class WebView2SmokeTests(unittest.TestCase):
         cls.dll = Path(__file__).resolve().parents[1] / "parware" / "parware_webview2.dll"
         if not cls.dll.is_file():
             raise RuntimeError(f"Native bridge DLL missing: {cls.dll}")
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class PermissionHandler(Handler):
+            results = []
+            def do_GET(self):
+                if self.path == "/permission-test":
+                    body = (b"<!doctype html><title>Permission integration test</title><script>"
+                            b"navigator.geolocation.getCurrentPosition("
+                            b"()=>fetch('/permission-result?granted'),"
+                            b"e=>fetch('/permission-result?error='+e.code));</script>")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers(); self.wfile.write(body)
+                elif self.path.startswith("/permission-result?"):
+                    self.results.append(self.path.split("?", 1)[1])
+                    self.send_response(204); self.end_headers()
+                else:
+                    super().do_GET()
+        cls.permission_handler = PermissionHandler
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), PermissionHandler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
 
@@ -100,3 +118,47 @@ class WebView2SmokeTests(unittest.TestCase):
                     bridge.close()  # idempotent
                 host.close()
                 self.app.processEvents()
+
+    def test_geolocation_permission_event_and_real_denial(self):
+        # Requires Windows location services and a WebView2 runtime that raises
+        # this event for loopback. No synthetic native callback is injected.
+        from PySide6.QtCore import QEventLoop, QTimer, Qt
+        from PySide6.QtWidgets import QWidget
+        from parware.bridge import WebViewBridge
+
+        def wait_for(predicate):
+            loop, poll, deadline = QEventLoop(), QTimer(), QTimer()
+            poll.setInterval(20)
+            poll.timeout.connect(lambda: loop.quit() if predicate() else None)
+            deadline.setSingleShot(True); deadline.timeout.connect(loop.quit)
+            poll.start(); deadline.start(20000)
+            if not predicate(): loop.exec()
+            poll.stop(); deadline.stop()
+            return predicate()
+
+        self.permission_handler.results.clear()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+            host = QWidget(); host.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+            host.resize(640, 480); host.show()
+            bridge = None
+            try:
+                bridge = WebViewBridge(int(host.winId()), Path(profile), self.dll, host)
+                ready, errors, requests = [], [], []
+                bridge.ready.connect(lambda: ready.append(True))
+                bridge.error.connect(errors.append)
+                bridge.permission_requested.connect(lambda *args: requests.append(args))
+                bridge.activate()
+                self.assertTrue(wait_for(lambda: bool(ready or errors)), "WebView2 initialization timed out")
+                self.assertFalse(errors, errors)
+                bridge.navigate(f"http://127.0.0.1:{self.server.server_port}/permission-test")
+                self.assertTrue(wait_for(lambda: bool(requests or errors)), "No geolocation permission event; check Windows location and runtime")
+                self.assertFalse(errors, errors)
+                ident, kind, origin, _gesture = requests[0]
+                self.assertEqual(kind, 3)
+                self.assertTrue(origin.startswith(f"http://127.0.0.1:{self.server.server_port}"), origin)
+                bridge.permission_response(ident, False)
+                self.assertTrue(wait_for(lambda: bool(self.permission_handler.results)), "The page did not receive the decision")
+                self.assertEqual(self.permission_handler.results[-1], "error=1")
+            finally:
+                if bridge is not None: bridge.close()
+                host.close(); self.app.processEvents()
