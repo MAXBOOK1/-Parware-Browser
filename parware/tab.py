@@ -66,7 +66,11 @@ class BrowserTab(QWidget):
             self.bridge.navigation_error.connect(self.on_navigation_error)
             self.bridge.history_changed.connect(self.on_history)
             self.bridge.process_failed.connect(self.on_process_failed)
-        except (BridgeError, OSError) as exc:
+            self.bridge.activate()
+        except (BridgeError, OSError, RuntimeError) as exc:
+            if self.bridge:
+                self.bridge.close()
+                self.bridge = None
             self.on_error(str(exc))
 
     def on_ready(self):

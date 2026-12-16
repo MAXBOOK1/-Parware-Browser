@@ -44,6 +44,7 @@ class DLL:
     def create(self, hwnd, profile, callback, context, result):
         self.callback = callback
         callback(None, 1, "", 0)  # Explicit fake reentrant initialization callback.
+        app.processEvents()  # Simulate a nested message loop before create returns.
         ctypes.cast(result, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.c_void_p(123)
         return 0
 
@@ -58,6 +59,9 @@ with tempfile.TemporaryDirectory() as temp:
         view.navigation_started.connect(lambda ident: observed.append(("start", ident)))
         view.navigation_completed.connect(lambda ident, ok: observed.append(("done", ident, ok)))
         view.error.connect(lambda text: observed.append(("error", text)))
+        app.processEvents()
+        assert observed == [], observed  # Nothing until the caller arms delivery.
+        view.activate()
         dll.callback(None, 6, "42", 0)
         dll.callback(None, 3, "42", 1)
         dll.callback(None, 4, "failure", -1)
@@ -88,6 +92,9 @@ with tempfile.TemporaryDirectory() as temp:
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")
+        try: view.activate()
+        except bridge.BridgeError: pass
+        else: raise AssertionError("closed handle activated")
     null_dll = DLL()
     def no_handle(hwnd, profile, callback, context, result):
         callback(None, 1, "", 0)

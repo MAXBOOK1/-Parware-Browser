@@ -20,7 +20,7 @@ site permission management, privacy protections, extensions, performance tools
 and several other requested capabilities are **not implemented**. Unsupported
 settings pages say so rather than pretending these features work. See the
 [development status and feature checklist](docs/1.15.7-development-status.md),
-[architecture](docs/architecture.md), and [historical review](docs/code-review-1.15.7.md).
+[architecture](docs/architecture.md), [Windows readiness audit](docs/windows-readiness-audit.md), and [historical review](docs/code-review-1.15.7.md).
 
 ## Windows x64 build instructions
 
@@ -30,14 +30,14 @@ Runtime, and an extracted official `Microsoft.Web.WebView2` NuGet package.
 In an x64 MSVC developer command prompt at the repository root:
 
 ```bat
-py -3.13 -m venv .venv
+py -3.13-64 -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements.txt
-set WEBVIEW2_SDK_DIR=C:\path\to\extracted\Microsoft.Web.WebView2
+set "WEBVIEW2_SDK_DIR=C:\path\to\extracted\Microsoft.Web.WebView2"
 python tools\check_environment.py
-cmake -S native -B build\native -A x64
+cmake -S native -B build\native -G "Visual Studio 17 2022" -A x64
 cmake --build build\native --config Release
-copy build\native\Release\parware_webview2.dll parware\
+copy /Y "build\native\Release\parware_webview2.dll" "parware\parware_webview2.dll"
 python -m unittest discover -s tests -v
 python -m parware
 ```

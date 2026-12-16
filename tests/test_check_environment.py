@@ -28,5 +28,20 @@ class EnvironmentChecksTests(unittest.TestCase):
         self.assertIn("not performed", detail)
 
 
+    def test_checker_requires_x64_python_and_x64_sdk(self):
+        from types import SimpleNamespace
+        from tools import check_environment as checker
+        with patch.object(checker.sys, "platform", "win32"), \
+             patch.object(checker.sysconfig, "get_platform", return_value="win-arm64"), \
+             patch.object(checker.struct, "calcsize", return_value=8), \
+             patch.object(checker.platform, "platform", return_value="Windows ARM64"), \
+             patch.object(checker.importlib, "import_module", return_value=SimpleNamespace(__version__="6.8")), \
+             patch.object(checker, "runtime_installed", return_value=(True, "test")), \
+             patch.object(checker, "check_sdk", return_value=(True, "test")) as sdk:
+            results = {name: ok for name, ok, _ in checker.collect_checks()}
+        self.assertFalse(results["Windows x64 Python"])
+        self.assertEqual(sdk.call_args.args[1], "x64")
+
+
 if __name__ == "__main__":
     unittest.main()

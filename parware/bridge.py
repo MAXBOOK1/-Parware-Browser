@@ -50,6 +50,7 @@ class WebViewBridge(QObject):
             raise BridgeError(f"Native bridge has an incompatible API: {exc}") from exc
         self._handle = ctypes.c_void_p()
         self._closed = False
+        self._active = False
         self._events = deque()
         self._drain_scheduled = False
         self._callback = EVENT_CALLBACK(self._dispatch)
@@ -87,12 +88,23 @@ class WebViewBridge(QObject):
         try:
             require_gui_thread()
             self._events.append((event, text or "", value))
-            if not self._drain_scheduled:
-                self._drain_scheduled = True
-                QTimer.singleShot(0, self._drain_events)
+            self._schedule_drain()
         except Exception:
             # ctypes must not let Python exceptions escape through a C callback.
             log.exception("WebView2 callback could not be queued")
+
+    def activate(self):
+        """Enable delivery after every application signal handler is connected."""
+        require_gui_thread()
+        if self._closed or not self._handle:
+            raise BridgeError("WebView2 has been closed.")
+        self._active = True
+        self._schedule_drain()
+
+    def _schedule_drain(self):
+        if self._active and self._events and not self._drain_scheduled:
+            self._drain_scheduled = True
+            QTimer.singleShot(0, self._drain_events)
 
     def _drain_events(self):
         self._drain_scheduled = False

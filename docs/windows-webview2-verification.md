@@ -6,6 +6,8 @@ Follow the build steps in [README](../README.md) first and rebuild the DLL after
 any bridge change. Record Windows, architecture, Python, PySide6, SDK and
 Evergreen Runtime versions alongside each result. Run both Debug and Release.
 
+For audit findings and exact build commands, see [Windows readiness audit](windows-readiness-audit.md).
+
 ## Local fixture
 
 From the activated environment, run `python tools\webview_test_server.py` in a

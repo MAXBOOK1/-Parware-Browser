@@ -29,6 +29,7 @@ if QApplication:
         error = Signal(str)
         def __init__(self, *_args):
             super().__init__(); self.calls = []; self.closed = False
+        def activate(self): pass
         def navigate(self, url): self.calls.append(("navigate", url))
         def back(self): self.calls.append(("back",))
         def forward(self): self.calls.append(("forward",))
@@ -241,3 +242,11 @@ class WindowTests(unittest.TestCase):
         self.window.update_preferences(show_bookmark_bar=True)
         self.assertTrue(self.window.preferences.show_bookmark_bar)
         self.assertTrue(any(action.text() == "Docs" for action in self.window.bookmarks_bar.actions()))
+
+    def test_reopen_tab_while_initialization_is_pending(self):
+        self.window.new_tab("https://pending.example/")
+        pending = self.window.current()
+        self.assertFalse(pending.ready)
+        self.window.close_current_tab()
+        self.window.reopen_tab()
+        self.assertEqual(self.window.current().initial_url, "https://pending.example/")

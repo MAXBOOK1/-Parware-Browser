@@ -13,6 +13,7 @@ import platform
 import shutil
 import struct
 import sys
+import sysconfig
 
 
 def check_sdk(root: str | None, architecture: str) -> tuple[bool, str]:
@@ -47,6 +48,10 @@ def collect_checks() -> list[tuple[str, bool, str]]:
     checks = []
     checks.append(("Windows", sys.platform == "win32", platform.platform()))
     checks.append(("Python 3.13", sys.version_info[:2] == (3, 13), sys.version.split()[0]))
+    tag = sysconfig.get_platform().lower()
+    pointer_bits = struct.calcsize("P") * 8
+    checks.append(("Windows x64 Python", sys.platform == "win32" and tag == "win-amd64" and pointer_bits == 64,
+                   f"platform={tag}, pointer bits={pointer_bits}"))
     try:
         pyside = importlib.import_module("PySide6")
         importlib.import_module("PySide6.QtWidgets")
@@ -56,9 +61,8 @@ def collect_checks() -> list[tuple[str, bool, str]]:
     for label, executable in (("CMake", "cmake"), ("MSVC compiler", "cl")):
         path = shutil.which(executable)
         checks.append((label, bool(path), path or f"{executable} not found on PATH"))
-    machine = platform.machine().lower()
-    arch = "arm64" if machine in ("arm64", "aarch64") else ("x64" if struct.calcsize("P") == 8 else "x86")
-    ok, detail = check_sdk(os.environ.get("WEBVIEW2_SDK_DIR"), arch)
+    # The CMake project links the x64 loader, regardless of the host OS.
+    ok, detail = check_sdk(os.environ.get("WEBVIEW2_SDK_DIR"), "x64")
     checks.append(("WebView2 SDK", ok, detail))
     ok, detail = runtime_installed()
     checks.append(("WebView2 Runtime", ok, detail))

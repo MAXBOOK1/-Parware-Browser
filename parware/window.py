@@ -171,7 +171,7 @@ class BrowserWindow(QMainWindow):
         tab = self.tabs.widget(index)
         if tab is None: return
         if not self._closing:
-            self._recently_closed.append(tab.url or None)
+            self._recently_closed.append(tab.session_url or None)
             self._recently_closed = self._recently_closed[-10:]
         tab.shutdown()
         self.tabs.removeTab(index)
@@ -192,7 +192,7 @@ class BrowserWindow(QMainWindow):
         tab = self.tabs.widget(index)
         menu = QMenu(self)
         menu.addAction(self.t("New tab"), self.new_tab)
-        menu.addAction(self.t("Duplicate tab"), lambda: self.new_tab(tab.url or None))
+        menu.addAction(self.t("Duplicate tab"), lambda: self.new_tab(tab.session_url or None))
         reopen = menu.addAction(self.t("Reopen closed tab"), self.reopen_tab)
         reopen.setEnabled(bool(self._recently_closed))
         menu.addSeparator()
@@ -432,10 +432,16 @@ class BrowserWindow(QMainWindow):
         except (ValueError, OSError) as exc:
             self.show_error(f"Could not save session: {exc}")
 
-    def closeEvent(self, event):
+    def shutdown(self):
+        """Close all native controllers before the Qt application is torn down."""
+        if self._closing:
+            return
         self.session_timer.stop()
         self.save_session()
         self._closing = True
         for index in range(self.tabs.count()):
             self.tabs.widget(index).shutdown()
+
+    def closeEvent(self, event):
+        self.shutdown()
         super().closeEvent(event)
