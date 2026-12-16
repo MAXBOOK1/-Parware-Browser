@@ -1,0 +1,38 @@
+"""Boundary for creating a tab's native rendering controller.
+
+A controller is created and used on the Qt GUI thread. Its owner must connect
+signals before activate() and call close() exactly when the tab is disposed.
+"""
+from pathlib import Path
+from typing import Any, Callable, Protocol
+
+
+class Controller(Protocol):
+    # Signals provide Qt's connect interface; concrete runtime owns their types.
+    ready: Any
+    error: Any
+    source_changed: Any
+    title_changed: Any
+    navigation_started: Any
+    navigation_completed: Any
+    navigation_error: Any
+    history_changed: Any
+    process_failed: Any
+
+    def activate(self) -> None: ...
+    def close(self) -> None: ...
+    def resize(self, width: int, height: int) -> None: ...
+    def navigate(self, url: str) -> None: ...
+    def back(self) -> None: ...
+    def forward(self) -> None: ...
+    def reload(self) -> None: ...
+    def stop(self) -> None: ...
+
+
+class Runtime:
+    """Injectable controller factory; does not assert runtime availability."""
+    def __init__(self, factory: Callable[..., Controller]):
+        self._factory = factory
+
+    def create_controller(self, hwnd: int, profile: Path, dll: Path, parent: Any) -> Controller:
+        return self._factory(hwnd, profile, dll, parent)

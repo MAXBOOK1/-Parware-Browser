@@ -3,6 +3,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QStackedLayout, QWidget
 from .bridge import BridgeError, WebViewBridge
+from .engine.runtime import Runtime
 from .homepage import HomePage
 from .navigation import NavigationState
 
@@ -12,9 +13,10 @@ class BrowserTab(QWidget):
     visited = Signal(str, str)
     shortcuts_changed = Signal()
 
-    def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None):
+    def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None, runtime=None):
         super().__init__(parent)
         self.dll_path, self.profile, self.initial_url = dll_path, profile, initial_url
+        self.runtime = runtime if runtime is not None else Runtime(WebViewBridge)
         self.bridge = None
         self.ready = self._can_back = self._can_forward = False
         self.navigation = NavigationState()
@@ -56,7 +58,7 @@ class BrowserTab(QWidget):
     def start(self):
         if self.closed: return
         try:
-            self.bridge = WebViewBridge(int(self.host.winId()), self.profile, self.dll_path, self)
+            self.bridge = self.runtime.create_controller(int(self.host.winId()), self.profile, self.dll_path, self)
             self.bridge.ready.connect(self.on_ready)
             self.bridge.error.connect(self.on_error)
             self.bridge.source_changed.connect(self.on_source)

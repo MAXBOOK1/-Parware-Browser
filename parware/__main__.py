@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 from .platform_support import supports_native_bridge
+from .engine.core import Engine
 
 
 def main():
@@ -20,12 +21,14 @@ def main():
     app.setApplicationName("Parware")
     dll = Path(__file__).resolve().parent / "parware_webview2.dll"
     window = BrowserWindow(dll)
+    engine = Engine()
+    engine.own(window.shutdown)
     try:
         window.show()
         return app.exec()
     finally:
         # QApplication can exit without a window close event (e.g. quit()).
-        window.shutdown()
+        engine.shutdown()
 
 
 if __name__ == "__main__":

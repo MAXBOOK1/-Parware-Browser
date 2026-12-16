@@ -39,11 +39,12 @@ class HistoryWrite(QRunnable):
 
 
 class BrowserWindow(QMainWindow):
-    def __init__(self, dll_path: Path):
+    def __init__(self, dll_path: Path, runtime=None):
         super().__init__()
         self.setWindowTitle("Parware 1.15.7")
         self.resize(1200, 800)
         self._dll_path = dll_path
+        self._runtime = runtime
         self._closing = False
         self._displayed_tab = None
         self._recently_closed = []
@@ -151,7 +152,7 @@ class BrowserWindow(QMainWindow):
         if not self.profile:
             self.statusBar().showMessage(self.t("No writable application data location is available."))
             return
-        tab = BrowserTab(self._dll_path, self.profile, url, self.store, self.preferences.language, self.tabs)
+        tab = BrowserTab(self._dll_path, self.profile, url, self.store, self.preferences.language, self.tabs, runtime=self._runtime)
         tab.shortcuts_changed.connect(self.refresh_shortcuts)
         tab.changed.connect(lambda t=tab: self.tab_changed(t))
         tab.visited.connect(self.save_visit)

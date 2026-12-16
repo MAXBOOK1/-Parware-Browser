@@ -16,7 +16,8 @@ CATEGORIES = (
     ("permissions", "Site Permissions"), ("downloads", "Downloads"),
     ("history", "Browsing History"), ("bookmarks", "Bookmarks"),
     ("extensions", "Extensions"), ("performance", "Performance"),
-    ("system", "System and Startup"), ("about", "About Parware"),
+    ("system", "System and Startup"), ("engine", "Parware Engine"),
+    ("media", "Media and Casting"), ("about", "About Parware"),
 )
 SEARCH_TERMS = {
     "appearance": ("Theme", "Accent color", "Interface density"),
@@ -120,7 +121,7 @@ class CustomizationDialog(QDialog):
             check = QCheckBox(self.group); self.checks[key] = check
             check.toggled.connect(lambda value, k=key: self.change("show_" + k, value)); group.addWidget(check)
         self.descriptions = {}
-        for key in ("privacy", "permissions", "downloads", "extensions", "performance", "system", "about"):
+        for key in ("privacy", "permissions", "downloads", "extensions", "performance", "system", "engine", "media", "about"):
             label = QLabel(self); label.setWordWrap(True); self.pages[key].addWidget(label); self.descriptions[key] = label
         self.history_button = QPushButton(self); self.history_button.clicked.connect(self.browser_window.history)
         self.clear_button = QPushButton(self); self.clear_button.clicked.connect(self.browser_window.clear_history_dialog)
@@ -156,6 +157,8 @@ class CustomizationDialog(QDialog):
             "extensions": "Extension management is not implemented in this WebView2 integration.",
             "performance": "Process and performance measurements are not implemented.",
             "system": "Windows startup and background operation controls are not implemented.",
+            "engine": self.engine_description(),
+            "media": "Playback is provided by WebView2 and website controls; codec, fullscreen and hardware acceleration support depend on the runtime and system and have not been verified. Parware media controls, Picture-in-Picture, media keys, Google Cast, AirPlay and device discovery are not implemented.",
             "about": "Parware 1.15.7 · PySide6 / Qt · Microsoft Edge WebView2\nDevelopment build; Windows integration has not been verified.",
         }
         for key, text in descriptions.items(): self.descriptions[key].setText(self.t(text))
@@ -163,6 +166,21 @@ class CustomizationDialog(QDialog):
         self.bookmarks_button.setText(self.t("Manage bookmarks")); self.startup_save.setText(self.t("Save"))
         self.reset_section.setText(self.t("Reset section")); self.reset.setText(self.t("Restore default settings")); self.close_button.setText(self.t("Close"))
         self.filter_categories(self.search.text())
+
+    def engine_description(self):
+        from .engine import ARCHITECTURE_VERSION
+        tab = self.browser_window.tabs.currentWidget()
+        if tab and tab.ready and not tab.closed:
+            status = "Current tab controller ready"
+        elif tab and tab.bridge and not tab.closed:
+            status = "Current tab controller not ready"
+        else:
+            status = "No active controller"
+        return (f"Parware Engine · architecture {ARCHITECTURE_VERSION}\n"
+                "Rendering runtime: Microsoft Edge WebView2 (not a Parware renderer)\n"
+                "Runtime version and installation availability: not queried\n"
+                f"Native bridge: {status}\n"
+                "A ready controller is not a full runtime health check.")
 
     def filter_categories(self, text):
         query = text.strip().casefold()
