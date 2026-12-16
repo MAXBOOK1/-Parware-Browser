@@ -106,6 +106,9 @@ class BrowserWindow(QMainWindow):
         self.customize_action = self._action(bar, "⚙", "Customize", self.customize, "Ctrl+,")
         self.customize_action.setEnabled(not bool(self._preferences_error))
         self.menu_action = self._action(bar, "☰", "Main menu", self.show_menu, "Alt+M")
+        self.bookmarks_bar = QToolBar(self.t("Bookmark bar"), self)
+        self.bookmarks_bar.setObjectName("bookmarksBar"); self.bookmarks_bar.setMovable(False)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.bookmarks_bar)
         self._shortcut("Ctrl+W", self.close_current_tab)
         self._shortcut("Ctrl+Shift+T", self.reopen_tab)
         self._shortcut("Ctrl+Shift+Delete", self.clear_history_dialog)
@@ -268,12 +271,15 @@ class BrowserWindow(QMainWindow):
         try:
             self.store.add_bookmark(tab.title, tab.url)
             self.statusBar().showMessage(self.t("Bookmark added"), 3000)
+            self.refresh_bookmarks_bar()
         except (ValueError, sqlite3.Error, OSError) as exc: self.show_error(self.t("Could not add bookmark: {error}", error=str(exc)))
 
     def open_library(self, kind):
         if not self.store: return
         dialog = LibraryDialog(self.store, kind, self, language=self.preferences.language, history_pool=self.pool)
-        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.url:
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        if kind == "bookmarks": self.refresh_bookmarks_bar()
+        if accepted and dialog.url:
             if not self.current() or not self.current().ready:
                 self.show_error(self.t("Browser is not ready to navigate."))
             else:
@@ -290,6 +296,23 @@ class BrowserWindow(QMainWindow):
                 dialog.clear_history()
         QTimer.singleShot(0, prompt_when_ready)
         dialog.exec()
+
+    def refresh_bookmarks_bar(self):
+        self.bookmarks_bar.clear()
+        if not self.store: return
+        try:
+            for _ident, title, url in self.store.bookmarks():
+                action = self.bookmarks_bar.addAction(title)
+                action.setToolTip(url)
+                action.triggered.connect(lambda _checked=False, link=url: self.open_bookmark_url(link))
+        except (sqlite3.Error, OSError) as exc:
+            self.show_error(f"Could not load bookmarks: {exc}")
+
+    def open_bookmark_url(self, url):
+        if not self.current() or not self.current().ready:
+            self.show_error(self.t("Browser is not ready to navigate."))
+        else:
+            self.run("navigate", url)
 
     def bookmarks(self): self.open_library("bookmarks")
     def history(self): self.open_library("history")
@@ -360,6 +383,9 @@ class BrowserWindow(QMainWindow):
         self.setStyleSheet(stylesheet(from_preferences(p, system_dark=scheme != Qt.ColorScheme.Light)))
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea if p.toolbar_position == "top" else Qt.ToolBarArea.BottomToolBarArea, self.bar)
         self.tabs.setTabPosition(QTabWidget.TabPosition.North if p.tab_position == "top" else QTabWidget.TabPosition.South)
+        self.bookmarks_bar.setWindowTitle(self.t("Bookmark bar"))
+        self.bookmarks_bar.setVisible(p.show_bookmark_bar and bool(self.store))
+        self.refresh_bookmarks_bar()
         actions = {"back": self.back_action, "forward": self.forward_action, "reload": self.reload_action,
                    "home": self.home_action, "bookmark": self.bookmark_action,
                    "bookmarks": self.library_action, "history": self.history_action}

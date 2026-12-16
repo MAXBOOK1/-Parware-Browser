@@ -33,7 +33,7 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "ar light False")
 
     def test_all_visibility_fields_persist(self):
-        names = ("back", "forward", "reload", "home", "bookmark", "bookmarks", "history")
+        names = ("back", "forward", "reload", "home", "bookmark", "bookmarks", "bookmark_bar", "history")
         p = Preferences().updated(**{"show_" + key: False for key in names})
         self.store.save(p)
         self.assertEqual(self.store.load(), p)

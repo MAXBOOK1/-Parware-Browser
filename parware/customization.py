@@ -29,7 +29,7 @@ CATEGORY_FIELDS = {
     "appearance": ("theme", "accent", "density"),
     "startup": ("startup_mode", "startup_url"),
     "tabs": ("tab_position", "tab_shape"),
-    "toolbar": ("toolbar_position", "show_back", "show_forward", "show_reload", "show_home", "show_bookmark", "show_bookmarks", "show_history"),
+    "toolbar": ("toolbar_position", "show_back", "show_forward", "show_reload", "show_home", "show_bookmark", "show_bookmarks", "show_bookmark_bar", "show_history"),
     "fonts": ("font_size", "font_family", "font_weight"), "language": ("language",),
 }
 
@@ -116,7 +116,7 @@ class CustomizationDialog(QDialog):
         self.forms["startup"].addRow(self.labels["startup_url"], url_row)
         self.group = QGroupBox(self); self.pages["toolbar"].addWidget(self.group)
         group = QVBoxLayout(self.group)
-        for key in ("back", "forward", "reload", "home", "bookmark", "bookmarks", "history"):
+        for key in ("back", "forward", "reload", "home", "bookmark", "bookmarks", "bookmark_bar", "history"):
             check = QCheckBox(self.group); self.checks[key] = check
             check.toggled.connect(lambda value, k=key: self.change("show_" + k, value)); group.addWidget(check)
         self.descriptions = {}
@@ -147,7 +147,7 @@ class CustomizationDialog(QDialog):
             combo.setCurrentIndex(combo.findData(getattr(self.browser_window.preferences, key))); combo.blockSignals(False)
         self.color.setText(self.t("Choose color…") + "  " + self.browser_window.preferences.accent.upper())
         self.group.setTitle(self.t("Toolbar buttons"))
-        for key, title in {"back": "Back", "forward": "Forward", "reload": "Reload", "home": "Home", "bookmark": "Bookmark current page", "bookmarks": "Bookmarks", "history": "History"}.items():
+        for key, title in {"back": "Back", "forward": "Forward", "reload": "Reload", "home": "Home", "bookmark": "Bookmark current page", "bookmarks": "Bookmarks", "bookmark_bar": "Bookmark bar", "history": "History"}.items():
             self.checks[key].setText(self.t(title))
         descriptions = {
             "privacy": "History can be reviewed and removed below. Tracking protection, cookie controls and website data clearing are not implemented.",

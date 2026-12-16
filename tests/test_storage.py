@@ -76,3 +76,27 @@ class StorageTests(unittest.TestCase):
         self.assertEqual([row[1] for row in self.store.history()], ["old"])
         with self.assertRaises(ValueError): self.store.clear_history(datetime(2024, 1, 1))
         with self.assertRaises(ValueError): self.store.delete_history([])
+
+    def test_bookmark_folders_migration_and_delete_preserves_bookmarks(self):
+        folder = self.store.add_folder("Work")
+        bookmark = self.store.add_bookmark("Docs", "https://example.org/")
+        self.store.move_bookmark(bookmark, folder)
+        self.assertEqual(self.store.bookmark_entries(), [(bookmark, "Docs", "https://example.org/", folder, "Work")])
+        self.store.rename_folder(folder, "Research")
+        self.assertEqual(Store(self.path).bookmark_folders(), [(folder, "Research")])
+        with self.assertRaises(sqlite3.IntegrityError): self.store.add_folder("research")
+        with self.assertRaises(sqlite3.IntegrityError): self.store.move_bookmark(bookmark, folder + 1000)
+        self.store.delete_folder(folder)
+        self.assertEqual(self.store.bookmark_entries(), [(bookmark, "Docs", "https://example.org/", None, None)])
+        with self.assertRaises(ValueError): self.store.delete_folder(folder)
+
+    def test_legacy_bookmark_schema_is_migrated(self):
+        old = Path(self.tmp.name) / "legacy.sqlite3"
+        with sqlite3.connect(old) as db:
+            db.execute("CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL UNIQUE)")
+            db.execute("INSERT INTO bookmarks(title,url) VALUES('Legacy','https://example.net/')")
+        migrated = Store(old)
+        self.assertEqual(migrated.bookmark_entries()[0][1:], ("Legacy", "https://example.net/", None, None))
+        folder = migrated.add_folder("Saved")
+        migrated.move_bookmark(migrated.bookmark_entries()[0][0], folder)
+        self.assertEqual(Store(old).bookmark_entries()[0][4], "Saved")

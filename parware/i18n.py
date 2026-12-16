@@ -1,5 +1,6 @@
 """Translations for application chrome (web pages are not translated)."""
 AR = {
+    "Bookmark folder": "مجلد المفضلة", "Folders": "المجلدات", "New folder": "مجلد جديد", "Rename folder": "إعادة تسمية المجلد", "Delete folder": "حذف المجلد", "Move to folder": "نقل إلى مجلد", "All bookmarks": "كل المفضلة", "Unfiled": "غير مصنفة", "Select a folder first.": "اختر مجلداً أولاً.", "Delete this folder? Its bookmarks will become unfiled.": "حذف هذا المجلد؟ ستُنقل إشاراته إلى غير المصنفة.", "Bookmark bar": "شريط المفضلة",
     "No matching settings.": "لا توجد إعدادات مطابقة.",
     "Settings": "الإعدادات", "Search settings": "البحث في الإعدادات", "Appearance and Customization": "المظهر والتخصيص",
     "Startup and Homepage": "البدء والصفحة الرئيسية", "Toolbar": "شريط الأدوات", "Fonts and Interface": "الخطوط والواجهة",

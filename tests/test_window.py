@@ -224,3 +224,20 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(dialog.reset_section.isEnabled())
         finally:
             dialog.close()
+
+    def test_bookmark_folder_filter_and_toolbar(self):
+        folder = self.window.store.add_folder("Research")
+        bookmark = self.window.store.add_bookmark("Docs", "https://example.org/")
+        self.window.store.move_bookmark(bookmark, folder)
+        dialog = LibraryDialog(self.window.store, "bookmarks", self.window)
+        try:
+            dialog.folder_filter.setCurrentIndex(dialog.folder_filter.findData(folder))
+            self.assertEqual(dialog.items.count(), 1)
+            self.assertIn("Docs", dialog.items.item(0).text())
+            dialog.folder_filter.setCurrentIndex(dialog.folder_filter.findData(None))
+            self.assertEqual(dialog.items.count(), 0)
+        finally:
+            dialog.close()
+        self.window.update_preferences(show_bookmark_bar=True)
+        self.assertTrue(self.window.preferences.show_bookmark_bar)
+        self.assertTrue(any(action.text() == "Docs" for action in self.window.bookmarks_bar.actions()))

@@ -29,6 +29,7 @@ class Preferences:
     show_home: bool = True
     show_bookmark: bool = True
     show_bookmarks: bool = True
+    show_bookmark_bar: bool = False
     show_history: bool = True
 
     def validate(self):

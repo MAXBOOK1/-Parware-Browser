@@ -26,6 +26,7 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db, db:
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS bookmark_folders (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
                 CREATE TABLE IF NOT EXISTS bookmarks (
                     id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL UNIQUE
                 );
@@ -39,6 +40,9 @@ class Store:
                 );
                 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(bookmarks)")}
+            if "folder_id" not in columns:
+                db.execute("ALTER TABLE bookmarks ADD COLUMN folder_id INTEGER REFERENCES bookmark_folders(id) ON DELETE SET NULL")
             if db.execute("SELECT 1 FROM metadata WHERE key='shortcuts_seeded'").fetchone() is None:
                 db.executemany("INSERT OR IGNORE INTO shortcuts(title,url) VALUES(?,?)", [
                     ("Google", "https://www.google.com/"), ("YouTube", "https://www.youtube.com/"),
@@ -47,7 +51,9 @@ class Store:
                 db.execute("INSERT OR IGNORE INTO metadata(key,value) VALUES('shortcuts_seeded','1')")
 
     def _connect(self):
-        return sqlite3.connect(str(self.path), timeout=2)
+        db = sqlite3.connect(str(self.path), timeout=2)
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
 
     def add_history(self, title, url):
         url = validate_url(url)
@@ -100,6 +106,40 @@ class Store:
             cursor = db.execute("DELETE FROM bookmarks WHERE id=?", (bookmark_id,))
             if cursor.rowcount != 1:
                 raise ValueError("Bookmark no longer exists.")
+
+    def bookmark_folders(self):
+        with closing(self._connect()) as db:
+            return db.execute("SELECT id,name FROM bookmark_folders ORDER BY name COLLATE NOCASE, id").fetchall()
+
+    @staticmethod
+    def _folder_name(name):
+        name = name.strip()
+        if not name or len(name) > 80:
+            raise ValueError("Folder name must be 1–80 characters.")
+        return name
+
+    def add_folder(self, name):
+        with closing(self._connect()) as db, db:
+            return db.execute("INSERT INTO bookmark_folders(name) VALUES(?)", (self._folder_name(name),)).lastrowid
+
+    def rename_folder(self, folder_id, name):
+        with closing(self._connect()) as db, db:
+            if db.execute("UPDATE bookmark_folders SET name=? WHERE id=?", (self._folder_name(name), folder_id)).rowcount != 1:
+                raise ValueError("Folder no longer exists.")
+
+    def delete_folder(self, folder_id):
+        with closing(self._connect()) as db, db:
+            if db.execute("DELETE FROM bookmark_folders WHERE id=?", (folder_id,)).rowcount != 1:
+                raise ValueError("Folder no longer exists.")
+
+    def move_bookmark(self, bookmark_id, folder_id):
+        with closing(self._connect()) as db, db:
+            if db.execute("UPDATE bookmarks SET folder_id=? WHERE id=?", (folder_id, bookmark_id)).rowcount != 1:
+                raise ValueError("Bookmark no longer exists.")
+
+    def bookmark_entries(self):
+        with closing(self._connect()) as db:
+            return db.execute("SELECT b.id,b.title,b.url,b.folder_id,f.name FROM bookmarks b LEFT JOIN bookmark_folders f ON f.id=b.folder_id ORDER BY b.title COLLATE NOCASE,b.id").fetchall()
 
     def shortcuts(self):
         with closing(self._connect()) as db:
