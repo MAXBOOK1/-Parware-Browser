@@ -1,13 +1,31 @@
 #!/usr/bin/env python3
 """Loopback-only manual WebView2 test fixture, never a browser backend."""
+import io
+import math
+import struct
+import wave
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 DOWNLOAD = b"Parware WebView2 integration test download.\n"
+
+
+def make_test_audio():
+    """A short, locally generated, unprotected PCM tone for manual playback."""
+    output = io.BytesIO()
+    with wave.open(output, "wb") as audio:
+        audio.setparams((1, 2, 8000, 8000, "NONE", "not compressed"))
+        audio.writeframes(b"".join(struct.pack("<h", int(4000 * math.sin(2 * math.pi * 440 * i / 8000))) for i in range(8000)))
+    return output.getvalue()
+
+
+AUDIO = make_test_audio()
 PAGE = b'''<!doctype html><html lang="en"><meta charset="utf-8"><title>Parware WebView2 test fixture</title>
 <h1>Local WebView2 integration fixture</h1><p>Use this page only for manual testing on this machine.</p>
 <p><a href="/download">Download a test file</a> | <a href="/set-cookie">Set test cookie</a> |
 <a href="/check-cookie">Check test cookie</a> | <a href="/">Home</a></p>
+<p>Local unprotected test tone (one second): <audio controls preload="none" src="/tone.wav"></audio></p>
 <button id="geo">Request geolocation</button><button id="media">Request camera and microphone</button>
 <button id="notify">Request notifications</button><pre id="status" aria-live="polite"></pre>
 <script>
@@ -37,6 +55,8 @@ class Handler(BaseHTTPRequestHandler):
         headers = {}
         if path == "/":
             body, content_type = PAGE, "text/html; charset=utf-8"
+        elif path == "/tone.wav":
+            body, content_type = AUDIO, "audio/wav"
         elif path == "/download":
             body, content_type = DOWNLOAD, "application/octet-stream"
             headers["Content-Disposition"] = 'attachment; filename="parware-test.txt"'

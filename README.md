@@ -56,3 +56,11 @@ are not WebView2 integration tests. Windows build, runtime, resize, accessibilit
 permissions, downloads and shutdown must be tested separately before release.
 See the [Windows WebView2 checklist](docs/windows-webview2-verification.md) and
 its loopback-only manual test fixture.
+
+### Parware Engine and media
+
+Parware Engine is the browser's developing application platform, not a separate
+rendering engine; it uses Microsoft Edge WebView2. See the [engine, media and
+casting status](docs/parware-engine-media.md) for implemented boundaries and
+unimplemented capabilities. Media controls, picture-in-picture integration,
+Cast and AirPlay are not implemented or verified.

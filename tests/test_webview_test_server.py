@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer
 import threading
 import unittest
 
-from tools.webview_test_server import DOWNLOAD, Handler
+from tools.webview_test_server import AUDIO, DOWNLOAD, Handler
 
 
 class FixtureTests(unittest.TestCase):
@@ -42,6 +42,16 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"present", body)
         self.assertNotIn(b"secret", body)
+
+    def test_audio_fixture_is_a_real_wave_file(self):
+        import io
+        import wave
+        status, headers, body = self.request("/tone.wav")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "audio/wav")
+        self.assertEqual(body, AUDIO)
+        with wave.open(io.BytesIO(body), "rb") as audio:
+            self.assertEqual((audio.getnchannels(), audio.getframerate(), audio.getnframes()), (1, 8000, 8000))
 
     def test_home_and_missing_path(self):
         status, _, body = self.request("/")

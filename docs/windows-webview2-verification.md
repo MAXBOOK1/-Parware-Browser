@@ -87,3 +87,12 @@ Use an isolated Windows test account and profile; do not use real private data.
       completion/error handling for the requested WebView2 data kinds. Test
       cookie, cache and site data separately, time ranges if supported, multiple
       tabs sharing a profile, open connections, failed clearing and app shutdown.
+
+## Media and casting — not integrated yet
+
+- [ ] Use the local test tone described in [media architecture](parware-engine-media.md),
+      then test a rights-cleared video, fullscreen, seek and tab shutdown. Record
+      runtime, codecs and hardware; no playback result has been verified.
+- [ ] Test website PiP and OS media keys separately; neither is a Parware feature.
+- [ ] Do not report Cast/AirPlay or discovery support until a supported sender
+      implementation has been verified against actual receiver hardware.
