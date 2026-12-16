@@ -2,7 +2,7 @@ from pathlib import Path
 import logging
 import sqlite3
 
-from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, QTimer, Signal, Qt, qVersion
+from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, QTimer, Signal, Slot, Qt, qVersion
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageBox, QTabWidget, QToolBar)
 
@@ -241,6 +241,7 @@ class BrowserWindow(QMainWindow):
             job.signals.error.connect(self.show_error)
             self.pool.start(job)
 
+    @Slot(str)
     def show_error(self, message):
         log.error("Browser error: %s", message)
         self.statusBar().showMessage(message)

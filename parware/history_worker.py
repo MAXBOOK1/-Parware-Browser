@@ -3,7 +3,7 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 
 
 class HistorySignals(QObject):
-    completed = Signal(object, str)
+    completed = Signal(object, object, str)
 
 
 class HistoryJob(QRunnable):
@@ -18,6 +18,6 @@ class HistoryJob(QRunnable):
             elif self.operation == "clear": self.store.clear_history(self.value)
             rows = self.store.history()
         except Exception as exc:
-            self.signals.completed.emit(None, str(exc))
+            self.signals.completed.emit(id(self), None, str(exc))
         else:
-            self.signals.completed.emit(rows, "")
+            self.signals.completed.emit(id(self), rows, "")

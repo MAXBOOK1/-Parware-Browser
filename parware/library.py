@@ -3,7 +3,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from .history_worker import HistoryJob
 from .i18n import tr
-from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtCore import Qt, QThreadPool, Slot
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QInputDialog,
                                QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QVBoxLayout)
 
@@ -15,7 +15,7 @@ class LibraryDialog(QDialog):
         self.language = language
         self.history_pool = history_pool or QThreadPool(self)
         self.history_pool.setMaxThreadCount(1)
-        self.jobs = set()
+        self.jobs = {}
         self.busy = False
         self.setWindowTitle(self.t("Bookmarks" if kind == "bookmarks" else "History"))
         self.resize(660, 420)
@@ -165,12 +165,13 @@ class LibraryDialog(QDialog):
         self.update_selection()
         self.clear_button.setEnabled(False)
         job = HistoryJob(self.store, operation, value)
-        self.jobs.add(job)
-        job.signals.completed.connect(lambda rows, error, j=job: self.history_done(j, rows, error))
+        self.jobs[id(job)] = job
+        job.signals.completed.connect(self.history_done)
         self.history_pool.start(job)
 
-    def history_done(self, job, rows, error):
-        self.jobs.discard(job)
+    @Slot(object, object, str)
+    def history_done(self, job_id, rows, error):
+        self.jobs.pop(job_id, None)
         self.busy = False
         self.clear_button.setEnabled(True)
         if error: self.failure(error)
