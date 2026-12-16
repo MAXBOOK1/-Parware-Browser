@@ -12,6 +12,7 @@ class ShortcutsDialog(QDialog):
     def __init__(self, store, language, parent=None):
         super().__init__(parent)
         self.store, self.language = store, language
+        self.search_provider = "parware"
         self.setWindowTitle(self.t("Manage shortcuts")); self.resize(520, 400)
         layout = QVBoxLayout(self)
         self.list = QListWidget(self); layout.addWidget(self.list)
@@ -76,6 +77,7 @@ class HomePage(QWidget):
     def __init__(self, store, language, parent=None):
         super().__init__(parent)
         self.store, self.language = store, language
+        self.search_provider = "parware"
         outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea(self); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         outer.addWidget(scroll)
@@ -113,7 +115,7 @@ class HomePage(QWidget):
 
     def search_input(self):
         try:
-            url = resolve_address(self.search.text())
+            url = resolve_address(self.search.text(), self.search_provider, self.language)
         except ValueError as exc:
             self.error.emit(str(exc)); return
         self.navigate.emit(url)

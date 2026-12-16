@@ -12,6 +12,7 @@ from .storage import validate_url
 @dataclass(frozen=True)
 class Preferences:
     startup_mode: str = "newtab"
+    search_provider: str = "parware"
     startup_url: str = "https://www.bing.com/"
     theme: str = "dark"
     accent: str = "#9d8aff"
@@ -33,7 +34,7 @@ class Preferences:
     show_history: bool = True
 
     def validate(self):
-        choices = {"startup_mode": ("newtab", "specific", "restore"), "theme": ("dark", "light", "system"), "language": ("en", "ar"),
+        choices = {"search_provider": ("parware", "bing"), "startup_mode": ("newtab", "specific", "restore"), "theme": ("dark", "light", "system"), "language": ("en", "ar"),
                    "toolbar_position": ("top", "bottom"), "tab_position": ("top", "bottom"),
                    "tab_shape": ("rounded", "square"), "density": ("compact", "comfortable", "spacious")}
         for name, allowed in choices.items():

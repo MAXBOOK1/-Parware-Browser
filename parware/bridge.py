@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from .threading_guard import require_gui_thread
+from .download_events import parse_download_snapshot
 
 EVENT_CALLBACK = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_int)
 HRESULT = ctypes.c_int32
@@ -34,6 +35,8 @@ class WebViewBridge(QObject):
     process_failed = Signal(int)
     website_data_cleared = Signal(int)
     download_started = Signal()
+    download_snapshot = Signal(object)
+    download_events_drained = Signal()
     permission_requested = Signal(int, int, str, bool)
     permission_canceled = Signal(int)
     new_window_requested = Signal(str)
@@ -61,6 +64,7 @@ class WebViewBridge(QObject):
         self._events = deque()
         self._drain_scheduled = False
         self._next_media_request = 1
+        self._retired_downloads = set()
         self._callback = EVENT_CALLBACK(self._dispatch)
         global _com_initialized
         if not _com_initialized:
@@ -84,6 +88,14 @@ class WebViewBridge(QObject):
         dll.pw_create.restype = HRESULT
         dll.pw_destroy.argtypes = [ctypes.c_void_p]; dll.pw_destroy.restype = None
         dll.pw_resize.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_resize.restype = HRESULT
+        self._download_actions = getattr(dll, "pw_download_action", None)
+        if self._download_actions is not None:
+            self._download_actions.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+            self._download_actions.restype = HRESULT
+        self._download_release = getattr(dll, "pw_download_release", None)
+        if self._download_release is not None:
+            self._download_release.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            self._download_release.restype = HRESULT
         dll.pw_media_script.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]; dll.pw_media_script.restype = HRESULT
         dll.pw_set_audio_muted.argtypes = [ctypes.c_void_p, ctypes.c_int]; dll.pw_set_audio_muted.restype = HRESULT
         dll.pw_permission_response.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; dll.pw_permission_response.restype = HRESULT
@@ -120,8 +132,18 @@ class WebViewBridge(QObject):
 
     def _drain_events(self):
         self._drain_scheduled = False
+        saw_download = False
         while self._events and not self._closed:
-            self._emit_event(*self._events.popleft())
+            event, text, value = self._events.popleft()
+            saw_download = saw_download or event in (11, 17)
+            self._emit_event(event, text, value)
+        if saw_download and not self._closed:
+            self.download_events_drained.emit()
+
+    def has_pending_download_events(self):
+        """Protect a controller while already-queued download callbacks drain."""
+        require_gui_thread()
+        return not self._closed and any(event in (11, 17) for event, _, _ in self._events)
 
     def _emit_event(self, event, text, value):
         if event == 1:
@@ -164,6 +186,13 @@ class WebViewBridge(QObject):
         elif event == 16:
             if text.startswith(("https://", "http://")):
                 self.new_window_requested.emit(text)
+        elif event == 17:
+            if value in self._retired_downloads:
+                return
+            try:
+                self.download_snapshot.emit(parse_download_snapshot(value, text))
+            except (ValueError, TypeError):
+                log.warning("Invalid native download snapshot discarded")
 
     def _call(self, name, *args):
         require_gui_thread()
@@ -177,6 +206,25 @@ class WebViewBridge(QObject):
     def reload(self): self._call("reload")
     def stop(self): self._call("stop")
     def open_downloads(self): self._call("open_downloads")
+    @property
+    def supports_download_actions(self):
+        return self._download_actions is not None and not self._closed
+
+    def download_action(self, operation_id, action):
+        if type(operation_id) is not int or not 1 <= operation_id <= 2147483647 or action not in (1, 2, 3) or type(action) is not int:
+            raise ValueError("Invalid download action")
+        if self._download_actions is None:
+            raise BridgeError("Download controls require an updated native bridge.")
+        self._call("download_action", operation_id, action)
+    def release_download(self, operation_id):
+        if type(operation_id) is not int or not 1 <= operation_id <= 2147483647:
+            raise ValueError("Invalid download ID")
+        if self._download_release is None:
+            return False
+        self._call("download_release", operation_id)
+        self._retired_downloads.add(operation_id)
+        return True
+
     def new_media_request_id(self):
         require_gui_thread()
         if self._closed or self._next_media_request > 2147483647: raise BridgeError("Media request unavailable")

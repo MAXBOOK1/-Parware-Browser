@@ -6,3 +6,9 @@ dist/
 *.dll
 *.lib
 *.pdb
+# Local Parware Search index
+parware-search.sqlite3*
+# Local build caches and private workspace backup
+.cache/
+.ruff_cache/
+parware-workspace-backup-20261216.tar.gz

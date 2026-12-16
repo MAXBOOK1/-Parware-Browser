@@ -42,6 +42,8 @@ class DLL:
         self.pw_permission_response = Function(lambda handle, ident, allow: self.calls.append(("permission", ident, allow)) or 0)
         self.pw_clear_website_data = Function(lambda handle, kind: self.calls.append(("clear", handle.value, kind)) or 0)
         self.pw_open_downloads = Function(lambda handle: self.calls.append(("downloads", handle.value)) or 0)
+        self.pw_download_action = Function(lambda handle, ident, action: self.calls.append(("download-action", ident, action)) or 0)
+        self.pw_download_release = Function(lambda handle, ident: self.calls.append(("download-release", ident)) or 0)
     def destroy(self, handle):
         self.calls.append(("destroy", handle.value))
         self.callback(None, 4, "late destroy event", -1)
@@ -59,6 +61,7 @@ with tempfile.TemporaryDirectory() as temp:
     dll_path = Path(temp) / "bridge.dll"
     with patch.object(bridge.os, "name", "nt"), patch.object(bridge.ctypes, "CDLL", return_value=dll):
         view = bridge.WebViewBridge(1, profile, dll_path)
+        assert view.supports_download_actions
         observed = []
         view.ready.connect(lambda: observed.append(("ready",)))
         view.navigation_started.connect(lambda ident: observed.append(("start", ident)))
@@ -70,6 +73,12 @@ with tempfile.TemporaryDirectory() as temp:
         view.permission_canceled.connect(lambda ident: observed.append(("permission-canceled", ident)))
         view.audio_state_changed.connect(lambda playing, muted: observed.append(("audio", playing, muted)))
         view.media_result.connect(lambda ident, raw: observed.append(("media", ident, raw)))
+        popups = []
+        view.new_window_requested.connect(popups.append)
+        downloads = []
+        drained = []
+        view.download_snapshot.connect(downloads.append)
+        view.download_events_drained.connect(lambda: drained.append(True))
         app.processEvents()
         assert observed == [], observed  # Nothing until the caller arms delivery.
         view.activate()
@@ -104,6 +113,31 @@ with tempfile.TemporaryDirectory() as temp:
         dll.callback(None, 15, "2", ident)
         app.processEvents()
         assert observed[-1] == ("media", 1, "2")
+        dll.callback(None, 16, "https://example.com/popup", 0)
+        dll.callback(None, 16, "javascript:alert(1)", 0)
+        app.processEvents()
+        assert popups == ["https://example.com/popup"], popups
+        dll.callback(None, 17, "0\n0\n42\n-1\n0\nhttps://example.com/file\nC:/file", 5)
+        dll.callback(None, 17, "bad", 6)
+        assert view.has_pending_download_events()
+        app.processEvents()
+        assert not view.has_pending_download_events() and drained
+        assert len(downloads) == 1 and downloads[0].received == 42 and downloads[0].total is None
+        view.download_action(5, 1)
+        original_release = dll.pw_download_release.func
+        dll.pw_download_release.func = lambda handle, ident: -1
+        try: view.release_download(5)
+        except bridge.BridgeError: pass
+        else: raise AssertionError("native release failure was ignored")
+        assert 5 not in view._retired_downloads
+        dll.pw_download_release.func = original_release
+        assert view.release_download(5)
+        dll.callback(None, 17, "2\n0\n42\n42\n0\nhttps://example.com/file\nC:/file", 5)
+        app.processEvents()
+        assert len(downloads) == 1  # Already queued/late events cannot recreate the entry.
+        try: view.download_action(5, 7)
+        except ValueError: pass
+        else: raise AssertionError("invalid download action accepted")
         try: view.set_audio_muted(1)
         except ValueError: pass
         else: raise AssertionError("non-boolean mute accepted")
@@ -132,15 +166,27 @@ with tempfile.TemporaryDirectory() as temp:
         dll.callback(None, 2, "https://late.example/", 0)
         dll.on_destroy = view.close  # Test reentrant close while native destroy runs.
         view.close(); view.close()
+        assert not view.supports_download_actions
         app.processEvents()
         assert len(observed) == 10, observed
-        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("permission", 7, 0), ("mute", 1), ("media", 1, "1+1"), ("permission", 8, 0), ("destroy", 123)], dll.calls
+        assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("downloads", 123), ("clear", 123, 2), ("permission", 7, 0), ("mute", 1), ("media", 1, "1+1"), ("download-action", 5, 1), ("download-release", 5), ("permission", 8, 0), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")
         try: view.activate()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle activated")
+    legacy = DLL()
+    del legacy.pw_download_action
+    del legacy.pw_download_release
+    with patch.object(bridge.os, "name", "nt"), patch.object(bridge.ctypes, "CDLL", return_value=legacy):
+        old_view = bridge.WebViewBridge(1, profile, dll_path)
+        assert not old_view.supports_download_actions
+        assert old_view.release_download(1) is False
+        try: old_view.download_action(1, 1)
+        except bridge.BridgeError: pass
+        else: raise AssertionError("legacy bridge accepted unavailable control")
+        old_view.close()
     null_dll = DLL()
     def no_handle(hwnd, profile, callback, context, result):
         callback(None, 1, "", 0)

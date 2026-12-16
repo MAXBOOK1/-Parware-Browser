@@ -1,0 +1,160 @@
+[
+  {
+    "query": "space telescope",
+    "kind": "exact title",
+    "relevant": [
+      "/space.html"
+    ]
+  },
+  {
+    "query": "compost soil",
+    "kind": "exact body",
+    "relevant": [
+      "/gardens.html",
+      "/soil-water.html"
+    ]
+  },
+  {
+    "query": "محرك البحث",
+    "kind": "Arabic exact title",
+    "relevant": [
+      "/arabic.html"
+    ]
+  },
+  {
+    "query": "network programming",
+    "kind": "heading",
+    "relevant": [
+      "/coding.html"
+    ]
+  },
+  {
+    "query": "soil ecology",
+    "kind": "heading",
+    "relevant": [
+      "/botany.html",
+      "/soil-research.html"
+    ]
+  },
+  {
+    "query": "python",
+    "kind": "title",
+    "relevant": [
+      "/coding.html",
+      "/arabic-code.html"
+    ]
+  },
+  {
+    "query": "التلسكوب النجوم",
+    "kind": "Arabic body",
+    "relevant": [
+      "/science.html"
+    ]
+  },
+  {
+    "query": "space soil",
+    "kind": "partial query",
+    "relevant": [
+      "/space.html",
+      "/gardens.html",
+      "/botany.html",
+      "/soil-water.html",
+      "/soil-research.html"
+    ]
+  },
+  {
+    "query": "محرك python",
+    "kind": "mixed partial",
+    "relevant": [
+      "/arabic.html",
+      "/coding.html",
+      "/arabic-code.html"
+    ]
+  },
+  {
+    "query": "galaxies telescope",
+    "kind": "English partial",
+    "relevant": [
+      "/space.html"
+    ]
+  },
+  {
+    "query": "volcanoes",
+    "kind": "no relevant documents",
+    "relevant": []
+  },
+  {
+    "query": "أعماق المحيط",
+    "kind": "no relevant documents",
+    "relevant": []
+  },
+  {
+    "query": "telescope garden",
+    "kind": "multi-term",
+    "relevant": [
+      "/space-garden.html"
+    ]
+  },
+  {
+    "query": "soil water",
+    "kind": "multi-term",
+    "relevant": [
+      "/soil-water.html"
+    ]
+  },
+  {
+    "query": "soil vegetables",
+    "kind": "multi-document",
+    "relevant": [
+      "/soil-water.html",
+      "/gardens.html"
+    ]
+  },
+  {
+    "query": "stars planets",
+    "kind": "body",
+    "relevant": [
+      "/space-garden.html",
+      "/space.html"
+    ]
+  },
+  {
+    "query": "python network",
+    "kind": "mixed document language",
+    "relevant": [
+      "/coding.html",
+      "/arabic-code.html"
+    ]
+  },
+  {
+    "query": "التربة الماء",
+    "kind": "Arabic multi-term",
+    "relevant": [
+      "/arabic-garden.html"
+    ]
+  },
+  {
+    "query": "برمجة Python",
+    "kind": "mixed language",
+    "relevant": [
+      "/arabic-code.html"
+    ]
+  },
+  {
+    "query": "الشبكات مهلة",
+    "kind": "Arabic partial",
+    "relevant": [
+      "/arabic-code.html"
+    ]
+  },
+  {
+    "query": "coral reefs",
+    "kind": "no relevant documents",
+    "relevant": []
+  },
+  {
+    "query": "الطيور المهاجرة",
+    "kind": "no relevant documents",
+    "relevant": []
+  }
+]

@@ -1,0 +1,5 @@
+[
+  {"query":"space telescope", "expected":"/space.html"},
+  {"query":"compost soil", "expected":"/gardens.html"},
+  {"query":"محرك البحث", "expected":"/arabic.html"}
+]

@@ -21,9 +21,14 @@ class PreferenceTests(unittest.TestCase):
 
     def test_defaults_and_roundtrip(self):
         self.assertEqual(self.store.load(), Preferences())
-        expected = Preferences().updated(theme="light", accent="#03aaff", language="ar", startup_mode="specific", startup_url="https://example.com/", toolbar_position="bottom", tab_position="bottom", tab_shape="square", density="compact", font_size=15, show_back=False, show_history=False)
+        expected = Preferences().updated(search_provider="bing", theme="light", accent="#03aaff", language="ar", startup_mode="specific", startup_url="https://example.com/", toolbar_position="bottom", tab_position="bottom", tab_shape="square", density="compact", font_size=15, show_back=False, show_history=False)
         self.store.save(expected)
         self.assertEqual(PreferenceStore(self.path).load(), expected)
+
+    def test_legacy_preferences_default_to_local_search(self):
+        self.path.parent.mkdir()
+        self.path.write_text('{"language":"ar"}', encoding="utf-8")
+        self.assertEqual(self.store.load().search_provider, "parware")
 
     def test_preferences_load_in_fresh_python_process(self):
         expected = Preferences().updated(language="ar", theme="light", show_home=False)
@@ -39,7 +44,7 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(self.store.load(), p)
 
     def test_invalid_values_and_unknown_fields_rejected(self):
-        for changes in ({"font_size": 8}, {"font_size": True}, {"accent": "red"}, {"theme": "blue"}, {"show_home": 1}, {"language": "xx"}, {"startup_mode": "resume"}, {"startup_url": "file:///secret"}, {"font_family": "x'; color: red"}, {"font_weight": 401}, {"font_weight": True}):
+        for changes in ({"search_provider": "unknown"}, {"font_size": 8}, {"font_size": True}, {"accent": "red"}, {"theme": "blue"}, {"show_home": 1}, {"language": "xx"}, {"startup_mode": "resume"}, {"startup_url": "file:///secret"}, {"font_family": "x'; color: red"}, {"font_weight": 401}, {"font_weight": True}):
             with self.subTest(changes=changes), self.assertRaises(ValueError): Preferences().updated(**changes)
         self.path.parent.mkdir()
         for data in ({"theme": "dark", "future": 1}, {"font_size": 100}, ["dark"]):

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QMenu, QMessageB
 
 from .address import resolve_address
 from .customization import CustomizationDialog
+from .download_manager import DownloadCoordinator, DownloadsDialog
 from .i18n import tr
 from .preferences import Preferences, PreferenceStore
 from .permissions import PermissionStore
@@ -51,6 +52,7 @@ class BrowserWindow(QMainWindow):
         self._dll_path = dll_path
         self._runtime = runtime
         self._closing = False
+        self._downloads_close_ready = False
         self._clearing_tab = None
         self._media_dialog = None
         self._displayed_tab = None
@@ -61,6 +63,11 @@ class BrowserWindow(QMainWindow):
         self.pool.setMaxThreadCount(1)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
         self.profile = Path(root) / "WebView2" if root else None
+        self.download_manager = DownloadCoordinator(Path(root) / "downloads.sqlite3" if root else None, self)
+        self.download_manager.error.connect(self.download_history_error)
+        self.download_manager.writer.drained.connect(self.download_history_flushed)
+        self.download_manager.notification.connect(lambda message: self.statusBar().showMessage(self.t(message), 5000))
+        self._downloads_dialog = None
         self.permission_coordinator = PermissionCoordinator(self, PermissionStore(Path(root) / "permissions.sqlite3") if root else None)
         self.preference_store = PreferenceStore(Path(root) / "preferences.json") if root else None
         self.session_store = SessionStore(Path(root) / "session.json") if root else None
@@ -97,31 +104,31 @@ class BrowserWindow(QMainWindow):
         bar = self.bar = QToolBar("Navigation", self)
         bar.setMovable(False)
         self.addToolBar(bar)
-        self.back_action = self._action(bar, "⬅️", "Back", self.back, "Alt+Left")
-        self.forward_action = self._action(bar, "➡️", "Forward", self.forward, "Alt+Right")
-        self.reload_action = self._action(bar, "🔄", "Reload", self.reload, "Ctrl+R")
-        self.stop_action = self._action(bar, "⏹️", "Stop loading", self.stop, "")
-        self.home_action = self._action(bar, "🏠", "Home", self.home, "Alt+Home")
+        self.back_action = self._action(bar, "←", "Back", self.back, "Alt+Left")
+        self.forward_action = self._action(bar, "→", "Forward", self.forward, "Alt+Right")
+        self.reload_action = self._action(bar, "↻", "Reload", self.reload, "Ctrl+R")
+        self.stop_action = self._action(bar, "✕", "Stop loading", self.stop, "")
+        self.home_action = self._action(bar, "⌂", "Home", self.home, "Alt+Home")
         self.address = QLineEdit(self)
         self.address.setPlaceholderText("Search or enter a web address")
         self.address.setAccessibleName("Address and search")
         self.address.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.address.returnPressed.connect(self.navigate_input)
         bar.addWidget(self.address)
-        self.bookmark_action = self._action(bar, "⭐", "Bookmark current page", self.bookmark_current, "Ctrl+D")
-        self.library_action = self._action(bar, "🔖 Bookmarks", "Manage bookmarks", self.bookmarks, "Ctrl+Shift+B")
-        self.history_action = self._action(bar, "🕘 History", "Browsing history", self.history, "Ctrl+H")
-        self.new_action = QAction("＋", self)
-        self.new_action.setToolTip("New tab (Ctrl+T)")
+        self.bookmark_action = self._action(bar, "☆", "Bookmark current page", self.bookmark_current, "Ctrl+D")
+        self.library_action = self._action(bar, "Bookmarks", "Manage bookmarks", self.bookmarks, "Ctrl+Shift+B")
+        self.history_action = self._action(bar, "History", "Browsing history", self.history, "Ctrl+H")
+        self.downloads_action = self._action(bar, "↓", "Downloads", self.open_downloads, "Ctrl+J")
+        self.new_action = QAction("+", self)
         self.new_action.setShortcut(QKeySequence("Ctrl+T"))
         self.new_action.triggered.connect(self.new_tab)
+        self.addAction(self.new_action)
         self.new_tab_button = QToolButton(self)
         self.new_tab_button.setObjectName("newTabButton")
         self.new_tab_button.setDefaultAction(self.new_action)
-        self.new_tab_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self.new_tab_button.setAccessibleName("New tab")
+        self.new_tab_button.setAccessibleName(self.t("New tab"))
         self.tabs.setCornerWidget(self.new_tab_button, Qt.Corner.TopRightCorner)
-        self.customize_action = self._action(bar, "⚙️", "Customize", self.customize, "Ctrl+,")
+        self.customize_action = self._action(bar, "⚙", "Customize", self.customize, "Ctrl+,")
         self.customize_action.setEnabled(not bool(self._preferences_error))
         self.menu_action = self._action(bar, "☰", "Main menu", self.show_menu, "Alt+M")
         self.bookmarks_bar = QToolBar(self.t("Bookmark bar"), self)
@@ -131,7 +138,6 @@ class BrowserWindow(QMainWindow):
         self._shortcut("Ctrl+Shift+T", self.reopen_tab)
         self._shortcut("Ctrl+Shift+Delete", self.clear_history_dialog)
         self._shortcut("Ctrl+L", self._focus_address)
-        self._shortcut("Ctrl+J", self.open_downloads)
         QGuiApplication.styleHints().colorSchemeChanged.connect(self.system_theme_changed)
         self.apply_preferences()
         restored = None
@@ -167,10 +173,13 @@ class BrowserWindow(QMainWindow):
     def new_tab(self, url=HOME):
         # QAction passes a checked bool, not a URL.
         if not isinstance(url, str): url = HOME
+        if self._closing:
+            return False
         if not self.profile:
             self.statusBar().showMessage(self.t("No writable application data location is available."))
-            return
+            return False
         tab = BrowserTab(self._dll_path, self.profile, url, self.store, self.preferences.language, self.tabs, runtime=self._runtime)
+        tab.home_page.search_provider = self.preferences.search_provider
         self.permission_coordinator.attach(tab)
         tab.shortcuts_changed.connect(self.refresh_shortcuts)
         tab.website_data_cleared.connect(lambda code, t=tab: self.website_data_finished(t, code))
@@ -178,14 +187,21 @@ class BrowserWindow(QMainWindow):
         tab.website_data_interrupted.connect(lambda t=tab: self.website_data_abandoned(t))
         tab.changed.connect(lambda t=tab: self.tab_changed(t))
         tab.new_window_requested.connect(self.open_popup_tab)
+        tab.download_snapshot.connect(lambda snapshot, t=tab: self.download_manager.observe(t, snapshot))
+        tab.download_events_drained.connect(lambda t=tab: self.download_manager.events_drained(t))
+        tab.disposed.connect(lambda t=tab: self.download_manager.tab_disposed(t))
+        tab.website_data_interrupted.connect(lambda t=tab: self.download_manager.tab_disposed(t))
         tab.visited.connect(self.save_visit)
         index = self.tabs.addTab(tab, "New tab")
         self.tabs.setCurrentIndex(index)
         self.refresh()
         self.schedule_session()
+        return True
 
     def open_popup_tab(self, url):
-        """Open WebView2 window.open/target=_blank requests in a managed tab."""
+        """Open supported popup requests in an application-managed tab."""
+        if self._closing:
+            return
         try:
             safe_url = validate_url(url)
         except (TypeError, ValueError):
@@ -203,20 +219,30 @@ class BrowserWindow(QMainWindow):
     def close_tab(self, index):
         tab = self.tabs.widget(index)
         if tab is None: return
+        keep_alive = not self._closing and self.download_manager.tab_has_transfer(tab)
         if not self._closing:
             self._recently_closed.append(tab.session_url or None)
             self._recently_closed = self._recently_closed[-10:]
-        tab.shutdown()
-        self.tabs.removeTab(index)
-        tab.deleteLater()
+        if keep_alive:
+            self.download_manager.retain_background_tab(tab)
+            self.tabs.removeTab(index)
+            tab.hide()
+        else:
+            tab.shutdown()
+            self.tabs.removeTab(index)
+            tab.deleteLater()
         if not self.tabs.count() and not self._closing:
             self.new_tab()
         self.refresh()
         self.schedule_session()
 
     def reopen_tab(self):
-        if self._recently_closed:
-            self.new_tab(self._recently_closed.pop())
+        if self._recently_closed and self.new_tab(self._recently_closed[-1]):
+            self._recently_closed.pop()
+
+    def duplicate_tab(self, tab):
+        if tab and not tab.closed and self.tabs.indexOf(tab) >= 0:
+            self.new_tab(tab.session_url or None)
 
     def tab_menu(self, position):
         bar = self.tabs.tabBar()
@@ -225,7 +251,7 @@ class BrowserWindow(QMainWindow):
         tab = self.tabs.widget(index)
         menu = QMenu(self)
         menu.addAction(self.t("New tab"), self.new_tab)
-        menu.addAction(self.t("Duplicate tab"), lambda: self.new_tab(tab.session_url or None))
+        menu.addAction(self.t("Duplicate tab"), lambda: self.duplicate_tab(tab))
         mute = menu.addAction(self.t("Unmute tab" if tab.audio_muted else "Mute tab"), lambda: tab.set_muted(not tab.audio_muted))
         mute.setEnabled(tab.ready and tab.audio_muted is not None)
         reopen = menu.addAction(self.t("Reopen closed tab"), self.reopen_tab)
@@ -285,7 +311,7 @@ class BrowserWindow(QMainWindow):
     def _focus_address(self): self.address.setFocus(); self.address.selectAll()
     def navigate_input(self):
         try:
-            url = resolve_address(self.address.text())
+            url = resolve_address(self.address.text(), self.preferences.search_provider, self.preferences.language)
             self.address.setModified(False)
             self.run("navigate", url)
         except ValueError as exc: self.show_error(str(exc))
@@ -410,6 +436,15 @@ class BrowserWindow(QMainWindow):
         self._media_dialog = None
 
     def open_downloads(self):
+        if self._downloads_dialog is None:
+            self._downloads_dialog = DownloadsDialog(self.download_manager, self.preferences.language, self)
+            self._downloads_dialog.finished.connect(self._downloads_closed)
+        self._downloads_dialog.show(); self._downloads_dialog.raise_(); self._downloads_dialog.activateWindow()
+
+    def _downloads_closed(self, _result):
+        self._downloads_dialog = None
+
+    def open_webview_downloads(self):
         self.run("open_downloads")
 
     def show_menu(self):
@@ -420,8 +455,9 @@ class BrowserWindow(QMainWindow):
         menu.addSeparator()
         bookmarks = menu.addAction(self.t("Bookmarks"), self.bookmarks); bookmarks.setEnabled(bool(self.store))
         history = menu.addAction(self.t("History"), self.history); history.setEnabled(bool(self.store))
-        downloads = menu.addAction(self.t("Downloads"), self.open_downloads)
-        downloads.setEnabled(bool(self.current() and self.current().ready))
+        menu.addAction(self.t("Downloads"), self.open_downloads)
+        native_downloads = menu.addAction(self.t("WebView2 downloads"), self.open_webview_downloads)
+        native_downloads.setEnabled(bool(self.current() and self.current().ready))
         media = menu.addAction(self.t("Media controls"), self.open_media)
         media.setEnabled(bool(self.current() and self.current().ready and not self.current().at_home))
         settings = menu.addAction(self.t("Customize"), self.customize); settings.setEnabled(not bool(self._preferences_error))
@@ -498,17 +534,20 @@ class BrowserWindow(QMainWindow):
                 (self.reload_action, "Reload", "Ctrl+R"), (self.stop_action, "Stop loading", ""), (self.home_action, "Home", "Alt+Home"),
                 (self.bookmark_action, "Bookmark current page", "Ctrl+D"), (self.library_action, "Manage bookmarks", "Ctrl+Shift+B"),
                 (self.history_action, "Browsing history", "Ctrl+H"), (self.new_action, "New tab", "Ctrl+T"),
-                (self.customize_action, "Customize", "Ctrl+,"), (self.menu_action, "Main menu", "Alt+M")):
+                (self.customize_action, "Customize", "Ctrl+,"), (self.menu_action, "Main menu", "Alt+M"),
+                (self.downloads_action, "Downloads", "Ctrl+J")):
             action.setToolTip(f"{self.t(name)} ({shortcut})" if shortcut else self.t(name))
             action.setStatusTip(self.t(name))
             button = self.bar.widgetForAction(action)
             if button: button.setAccessibleName(self.t(name))
-        self.new_tab_button.setToolTip(self.t("New tab (Ctrl+T)"))
+        self.new_tab_button.setToolTip(f"{self.t('New tab')} (Ctrl+T)")
+        self.new_tab_button.setAccessibleName(self.t("New tab"))
         self.tabs.tabBar().setAccessibleName(self.t("Tabs"))
         self.address.setPlaceholderText(self.t("Search or enter a web address"))
         self.address.setAccessibleName(self.t("Address and search"))
         for index in range(self.tabs.count()):
             tab = self.tabs.widget(index)
+            tab.home_page.search_provider = p.search_provider
             tab.home_page.retranslate(p.language)
             self.tab_changed(tab)
         self.refresh()
@@ -538,9 +577,36 @@ class BrowserWindow(QMainWindow):
         self.session_timer.stop()
         self.save_session()
         self._closing = True
+        self.download_manager.shutdown()
         for index in range(self.tabs.count()):
             self.tabs.widget(index).shutdown()
 
+    def download_history_error(self, message):
+        if self._closing:
+            message += " " + self.t("Close the window again to retry saving downloads.")
+        self.show_error(message)
+
+    def download_history_flushed(self):
+        if self._closing:
+            self._downloads_close_ready = True
+            QTimer.singleShot(0, self.close)
+
     def closeEvent(self, event):
-        self.shutdown()
-        super().closeEvent(event)
+        if self._downloads_close_ready:
+            super().closeEvent(event)
+            return
+        event.ignore()
+        if not self._closing:
+            self.shutdown()
+        elif self.download_manager.writer.failure:
+            result = QMessageBox.warning(
+                self, self.t("Downloads"),
+                self.t("Download history could not be saved. Retry, cancel closing, or discard unsaved changes?"),
+                QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Discard,
+                QMessageBox.StandardButton.Retry,
+            )
+            if result == QMessageBox.StandardButton.Retry:
+                self.download_manager.writer.retry()
+            elif result == QMessageBox.StandardButton.Discard:
+                self._downloads_close_ready = True
+                QTimer.singleShot(0, self.close)

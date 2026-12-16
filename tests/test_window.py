@@ -28,20 +28,27 @@ if QApplication:
         process_failed = Signal(int)
         website_data_cleared = Signal(int)
         download_started = Signal()
+        download_snapshot = Signal(object)
+        download_events_drained = Signal()
         permission_requested = Signal(int, int, str, bool)
         permission_canceled = Signal(int)
+        new_window_requested = Signal(str)
         audio_state_changed = Signal(bool, bool)
         media_result = Signal(int, str)
         error = Signal(str)
         def __init__(self, *_args):
             super().__init__(); self.calls = []; self.closed = False; self.media_id = 0
+        @property
+        def supports_download_actions(self): return True
         def activate(self): pass
+        def has_pending_download_events(self): return False
         def navigate(self, url): self.calls.append(("navigate", url))
         def back(self): self.calls.append(("back",))
         def forward(self): self.calls.append(("forward",))
         def reload(self): self.calls.append(("reload",))
         def stop(self): self.calls.append(("stop",))
         def open_downloads(self): self.calls.append(("open_downloads",))
+        def release_download(self, ident): self.calls.append(("release_download", ident)); return True
         def new_media_request_id(self): self.media_id += 1; return self.media_id
         def execute_media_script(self, ident, script): self.calls.append(("media_script", ident, script))
         def set_audio_muted(self, value): self.calls.append(("set_audio_muted", value))
@@ -73,6 +80,131 @@ class WindowTests(unittest.TestCase):
         self.window.pool.waitForDone()
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+
+    def test_search_provider_applies_to_address_and_home_page(self):
+        from urllib.parse import parse_qs, urlsplit
+        self.bridge.ready.emit(); self.app.processEvents()
+        self.window.address.setText("محرك Python")
+        self.window.navigate_input()
+        url = self.bridge.calls[-1][1]
+        self.assertEqual(parse_qs(urlsplit(url).query)["q"], ["محرك Python"])
+        self.assertTrue(url.startswith("http://127.0.0.1:8000/"))
+        self.assertTrue(self.window.update_preferences(search_provider="bing"))
+        self.tab.home_page.search.setText("hello world")
+        self.tab.home_page.search_input()
+        self.assertEqual(self.bridge.calls[-1], ("navigate", "https://www.bing.com/search?q=hello+world"))
+        self.window.address.setText("https://example.com/")
+        self.window.navigate_input()
+        self.assertEqual(self.bridge.calls[-1], ("navigate", "https://example.com/"))
+
+    def test_local_search_connection_failure_is_reported(self):
+        self.bridge.ready.emit(); self.app.processEvents()
+        self.window.address.setText("a query"); self.window.navigate_input()
+        self.bridge.navigation_started.emit("100")
+        self.bridge.navigation_error.emit("100", 12)
+        self.bridge.navigation_completed.emit("100", False)
+        self.assertIn("Parware Search is unavailable", self.tab.message)
+
+    def test_rejected_navigation_does_not_replace_snapshot(self):
+        from parware.bridge import BridgeError
+        self.bridge.ready.emit()
+        self.tab.run("navigate", "https://old.example/")
+        self.bridge.source_changed.emit("https://old.example/")
+        with patch.object(self.bridge, "navigate", side_effect=BridgeError("navigation rejected")):
+            self.tab.run("navigate", "https://new.example/")
+        self.assertEqual(self.tab.session_url, "https://old.example/")
+
+    def test_duplicate_pending_navigation_and_reopen_failure(self):
+        self.bridge.ready.emit()
+        self.tab.run("navigate", "https://old.example/")
+        self.bridge.source_changed.emit("https://old.example/")
+        self.tab.run("navigate", "https://new.example/")
+        self.assertEqual(self.tab.session_url, "https://new.example/")
+        self.window.duplicate_tab(self.tab)
+        self.assertEqual(self.window.current().initial_url, "https://new.example/")
+        self.window.close_current_tab()
+        pending = list(self.window._recently_closed)
+        with patch.object(self.window, "profile", None):
+            self.window.reopen_tab()
+        self.assertEqual(self.window._recently_closed, pending)
+        self.window.reopen_tab()
+        self.assertEqual(self.window.current().initial_url, "https://new.example/")
+
+    def test_download_panel_observes_real_bridge_snapshot_and_controls(self):
+        from parware.download_events import parse_download_snapshot
+        self.bridge.ready.emit()
+        snapshot = parse_download_snapshot(1, "0\n0\n50\n100\n0\nhttps://example.com/file\nC:/file.txt")
+        self.bridge.download_snapshot.emit(snapshot)
+        self.window.open_downloads()
+        panel = self.window._downloads_dialog
+        self.assertEqual(panel.list.count(), 1)
+        panel.list.setCurrentRow(0)
+        self.assertEqual(panel.progress.value(), 50)
+        self.assertTrue(panel.buttons["Pause"].isEnabled())
+        self.assertFalse(panel.buttons["Resume"].isEnabled())
+        self.window.close_current_tab()
+        self.assertIsNot(self.window.current(), self.tab)
+        self.assertIn(self.tab, self.window.download_manager.background_tabs)
+        self.assertFalse(self.bridge.closed)
+        completed = parse_download_snapshot(1, "2\n0\n100\n100\n0\nhttps://example.com/file\nC:/file.txt")
+        self.bridge.download_snapshot.emit(completed)
+        self.app.processEvents()
+        self.assertTrue(self.bridge.closed)
+        self.assertNotIn(self.tab, self.window.download_manager.background_tabs)
+        panel.close()
+
+    def test_queued_download_event_retains_tab_until_delivered(self):
+        from parware.download_events import parse_download_snapshot
+        self.bridge.ready.emit()
+        with patch.object(self.bridge, "has_pending_download_events", return_value=True):
+            self.window.close_current_tab()
+            self.assertIn(self.tab, self.window.download_manager.background_tabs)
+            self.assertFalse(self.bridge.closed)
+        self.bridge.download_snapshot.emit(parse_download_snapshot(1, "0\n0\n1\n10\n0\nhttps://example.com/a\nC:/a"))
+        self.bridge.download_events_drained.emit()
+        self.app.processEvents()
+        self.assertFalse(self.bridge.closed)
+        self.bridge.download_snapshot.emit(parse_download_snapshot(1, "2\n0\n10\n10\n0\nhttps://example.com/a\nC:/a"))
+        self.bridge.download_events_drained.emit()
+        self.app.processEvents()
+        self.assertTrue(self.bridge.closed)
+
+    def test_two_downloads_keep_background_tab_until_both_finish(self):
+        from parware.download_events import parse_download_snapshot
+        self.bridge.ready.emit()
+        def snapshot(ident, state, reason=0):
+            return parse_download_snapshot(ident, f"{state}\n{reason}\n5\n10\n0\nhttps://example.com/{ident}\nC:/file{ident}")
+        self.bridge.download_snapshot.emit(snapshot(1, 0))
+        self.bridge.download_snapshot.emit(snapshot(2, 0))
+        self.window.close_current_tab()
+        self.assertIn(self.tab, self.window.download_manager.background_tabs)
+        self.bridge.download_snapshot.emit(snapshot(1, 2))
+        self.app.processEvents()
+        self.assertFalse(self.bridge.closed)
+        self.bridge.download_snapshot.emit(snapshot(2, 1, 26))
+        self.app.processEvents()
+        self.assertTrue(self.bridge.closed)
+
+    def test_shutdown_closes_background_download_controller(self):
+        from parware.download_events import parse_download_snapshot
+        self.bridge.ready.emit()
+        self.bridge.download_snapshot.emit(parse_download_snapshot(1, "0\n0\n1\n10\n0\nhttps://example.com/a\nC:/a"))
+        self.window.close_current_tab()
+        self.assertFalse(self.bridge.closed)
+        self.window.shutdown()
+        self.assertTrue(self.bridge.closed)
+
+    def test_popup_requests_and_new_tab_action(self):
+        self.bridge.ready.emit()
+        before = self.window.tabs.count()
+        self.bridge.new_window_requested.emit("javascript:alert(1)")
+        self.assertEqual(self.window.tabs.count(), before)
+        self.bridge.new_window_requested.emit("https://example.com/popup")
+        self.assertEqual(self.window.tabs.count(), before + 1)
+        self.assertEqual(self.window.current().initial_url, "https://example.com/popup")
+        self.assertIn(self.window.new_action, self.window.actions())
+        self.window.new_action.trigger()
+        self.assertEqual(self.window.tabs.count(), before + 2)
 
     def test_media_dialog_requires_real_results_and_ignores_stale(self):
         import json
@@ -147,7 +279,7 @@ class WindowTests(unittest.TestCase):
         self.bridge.download_started.emit()
         self.assertIn("Download started", self.tab.message)
         self.assertTrue(self.tab.at_home)
-        self.window.open_downloads()
+        self.window.open_webview_downloads()
         self.assertFalse(self.tab.at_home)
         self.assertIn(("open_downloads",), self.bridge.calls)
 

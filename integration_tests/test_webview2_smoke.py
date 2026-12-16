@@ -25,7 +25,8 @@ class NativeDLLLoadTests(unittest.TestCase):
         library = ctypes.CDLL(str(dll))
         names = ("pw_initialize", "pw_create", "pw_destroy", "pw_resize", "pw_navigate",
                  "pw_back", "pw_forward", "pw_reload", "pw_stop", "pw_open_downloads",
-                 "pw_media_script", "pw_set_audio_muted", "pw_permission_response", "pw_clear_website_data")
+                 "pw_media_script", "pw_set_audio_muted", "pw_permission_response", "pw_clear_website_data",
+                 "pw_download_action", "pw_download_release")
         for name in names:
             with self.subTest(export=name): self.assertTrue(hasattr(library, name), name)
 
@@ -130,6 +131,13 @@ class WebView2SmokeTests(unittest.TestCase):
                 self.assertTrue(wait_for(finished), "Timed out reloading")
                 self.assertFalse(errors, f"WebView2 error: {errors}")
                 self.assertTrue(completions[-1][1], f"Reload failed: {completions}")
+                # DOM identity detects an unexpected document, but is NOT a
+                # screenshot or evidence that pixels reached the screen.
+                import json
+                request = bridge.new_media_request_id()
+                bridge.execute_media_script(request, "document.querySelector('h1')?.textContent")
+                self.assertTrue(wait_for(lambda: bool(media and media[-1][0] == request)), "Fixture DOM check timed out")
+                self.assertEqual(json.loads(media[-1][1]), "Local WebView2 integration fixture")
                 self.assertTrue(wait_for(lambda: bool(audio)), "No WebView2 audio-state event")
                 bridge.set_audio_muted(True)
                 self.assertTrue(wait_for(lambda: bool(audio and audio[-1][1])), "Mute state did not update")

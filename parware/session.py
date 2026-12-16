@@ -9,6 +9,13 @@ from .storage import validate_url
 MAX_TABS = 50
 
 
+def tab_session_url(at_home, ready, initial_url, current_url, pending_url):
+    """Return the intended top-level URL, not a WebView history or page snapshot."""
+    if at_home:
+        return initial_url if not ready else None
+    return pending_url or current_url or None
+
+
 @dataclass(frozen=True)
 class Session:
     tabs: tuple[str | None, ...]

@@ -24,14 +24,14 @@ CATEGORIES = (
 )
 SEARCH_TERMS = {
     "appearance": ("Theme", "Accent color", "Interface density"),
-    "startup": ("On startup", "Startup page URL", "Restore previous session"),
+    "startup": ("On startup", "Startup page URL", "Restore previous session", "Search provider"),
     "tabs": ("Tab position", "Tab style"), "toolbar": ("Toolbar position", "Toolbar buttons"),
     "fonts": ("Font family", "Font size", "Font weight"), "language": ("English", "Arabic"),
     "history": ("Search history", "Clear history"), "bookmarks": ("Search bookmarks", "Manage bookmarks"),
 }
 CATEGORY_FIELDS = {
     "appearance": ("theme", "accent", "density"),
-    "startup": ("startup_mode", "startup_url"),
+    "startup": ("startup_mode", "startup_url", "search_provider"),
     "tabs": ("tab_position", "tab_shape"),
     "toolbar": ("toolbar_position", "show_back", "show_forward", "show_reload", "show_home", "show_bookmark", "show_bookmarks", "show_bookmark_bar", "show_history"),
     "fonts": ("font_size", "font_family", "font_weight"), "language": ("language",),
@@ -73,6 +73,7 @@ class CustomizationDialog(QDialog):
         self.pages, self.forms, self.headings, self.items = {}, {}, {}, {}
         self.combos, self.labels, self.checks = {}, {}, {}
         self.combo_choices = {
+            "search_provider": (("parware", "Parware Search (local)"), ("bing", "Bing")),
             "startup_mode": (("newtab", "New tab"), ("specific", "Specific page"), ("restore", "Restore previous session")),
             "theme": (("dark", "Dark"), ("light", "Light"), ("system", "System")),
             "font_weight": ((400, "Regular"), (600, "Semibold"), (700, "Bold"), (800, "Extra bold")),
@@ -126,7 +127,7 @@ class CustomizationDialog(QDialog):
         combo.currentIndexChanged.connect(lambda _index, k=key: self.change(k, self.combos[k].currentData()))
 
     def _build_controls(self):
-        for key, category in (("theme", "appearance"), ("density", "appearance"), ("startup_mode", "startup"),
+        for key, category in (("theme", "appearance"), ("density", "appearance"), ("startup_mode", "startup"), ("search_provider", "startup"),
                               ("tab_position", "tabs"), ("tab_shape", "tabs"), ("toolbar_position", "toolbar"), ("font_weight", "fonts"), ("language", "language")):
             self._combo(key, category)
         self.font_family = QFontComboBox(self)
@@ -179,7 +180,7 @@ class CustomizationDialog(QDialog):
         self.search.setPlaceholderText(self.t("Search settings")); self.search.setAccessibleName(self.t("Search settings"))
         for key, title in CATEGORIES:
             self.items[key].setText(self.t(title)); self.headings[key].setText(self.t(title))
-        names = {"startup_mode": "On startup", "startup_url": "Startup page URL", "theme": "Theme", "language": "Language", "toolbar_position": "Toolbar position", "tab_position": "Tab position", "tab_shape": "Tab style", "density": "Interface density", "font_size": "Font size", "font_family": "Font family", "font_weight": "Font weight", "accent": "Accent color"}
+        names = {"search_provider": "Search provider", "startup_mode": "On startup", "startup_url": "Startup page URL", "theme": "Theme", "language": "Language", "toolbar_position": "Toolbar position", "tab_position": "Tab position", "tab_shape": "Tab style", "density": "Interface density", "font_size": "Font size", "font_family": "Font family", "font_weight": "Font weight", "accent": "Accent color"}
         for key, text in names.items(): self.labels[key].setText(self.t(text))
         for key, combo in self.combos.items():
             combo.blockSignals(True); combo.clear()

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from parware.session import Session, SessionStore
+from parware.session import Session, SessionStore, tab_session_url
 
 
 class SessionTests(unittest.TestCase):
@@ -12,6 +12,13 @@ class SessionTests(unittest.TestCase):
         self.store = SessionStore(self.path)
 
     def tearDown(self): self.tmp.cleanup()
+
+    def test_snapshot_prefers_navigation_in_flight_and_respects_home(self):
+        self.assertEqual(tab_session_url(False, True, None, "https://old.example/", "https://new.example/"), "https://new.example/")
+        self.assertEqual(tab_session_url(False, True, None, "https://old.example/", None), "https://old.example/")
+        self.assertIsNone(tab_session_url(True, True, None, "https://old.example/", "https://new.example/"))
+        self.assertEqual(tab_session_url(True, False, "https://restore.example/", "", None), "https://restore.example/")
+        self.assertIsNone(tab_session_url(False, True, None, "", None))
 
     def test_round_trip_and_clear(self):
         self.assertIsNone(self.store.load())

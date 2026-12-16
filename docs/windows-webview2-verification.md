@@ -134,7 +134,37 @@ It creates a visible native Qt host, initializes the actual bridge, navigates to
 an ephemeral loopback fixture, opens the default download dialog, requests a
 cookie clear in a temporary profile, tests mute state and a fixture media snapshot/volume command, and closes the controller twice. A second
 test requests real loopback geolocation and denies the actual permission event. This is a smoke
-test only: it does not test process teardown, resource leaks, session restore,
-media, downloads, permissions, PiP or casting. A skip is not a pass. It has not
+test only: it does not prove visible rendering, actual audio playback, completed
+downloads, comprehensive permission handling, process teardown, resource leaks,
+session restore, PiP or casting. The fixture DOM check proves only that script
+execution can read the expected document; it does not prove pixels were shown. A skip is not a pass. It has not
 been executed on Windows in this environment. Do not set `QT_QPA_PLATFORM` to
 `offscreen` for it; use the manual checklist for the remaining checks.
+
+
+## Visible rendering regression gate (manual, Windows required)
+
+Record Windows version, display scaling, WebView2 Runtime, DLL build and commit.
+Use an interactive desktop and confirm **visible page content**, not just a
+URL, ready signal, successful navigation, DOM result or blank screenshot.
+
+- [ ] Start the app and open https://example.com; visually confirm the heading
+      and paragraph. Open https://www.google.com; visually confirm page content
+      or record a network, policy or consent-page result.
+- [ ] Navigate repeatedly between sites; switch between two populated tabs.
+      Confirm the correct content is visible in each after every switch.
+- [ ] Resize, maximize, restore, minimize and restore the window; verify content
+      remains visible and fits the host. Repeat at different Windows scaling
+      values and when moving between displays where available.
+- [ ] Return home, navigate to a site again, close a loaded tab, create another,
+      and repeat. Restart Parware and repeat including opt-in URL restoration.
+- [ ] Record an observed blank area, stale content, crash or clipped page as a
+      failure with steps, screenshots (redact personal information), and the
+      corresponding status/error. Do not mark unperformed cases as passed.
+
+The source shows a Qt native host, an inner child HWND, STA initialization,
+asynchronous controller setup, client bounds, physical-pixel resizing and
+process-failure callbacks. The exact successful Windows-side blank-page fix has
+not been identified in this checkout. Controller visibility, HWND parenting,
+DPI transitions, GPU composition and async timing still need real Windows
+verification; a passing DOM/navigation test does not cover those risks.

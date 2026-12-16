@@ -2,10 +2,13 @@
 from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QStackedLayout, QWidget
+from .address import is_parware_search_url
 from .bridge import BridgeError, WebViewBridge
+from .i18n import tr
 from .engine.runtime import Runtime
 from .homepage import HomePage
 from .navigation import NavigationState
+from .session import tab_session_url
 
 
 class BrowserTab(QWidget):
@@ -18,6 +21,8 @@ class BrowserTab(QWidget):
     permission_requested = Signal(int, int, str, bool)
     permission_canceled = Signal(int)
     new_window_requested = Signal(str)
+    download_snapshot = Signal(object)
+    download_events_drained = Signal()
 
     def __init__(self, dll_path: Path, profile: Path, initial_url: str | None, store=None, language="en", parent=None, runtime=None):
         super().__init__(parent)
@@ -54,9 +59,7 @@ class BrowserTab(QWidget):
     def url(self): return "" if self.at_home else self._url
     @property
     def session_url(self):
-        if self.at_home:
-            return self.initial_url if not self.ready else None
-        return self._url or self._pending_url or None
+        return tab_session_url(self.at_home, self.ready, self.initial_url, self._url, self._pending_url)
     @property
     def title(self): return "New tab" if self.at_home else self._title
     @property
@@ -79,6 +82,8 @@ class BrowserTab(QWidget):
             self.bridge.process_failed.connect(self.on_process_failed)
             self.bridge.website_data_cleared.connect(self.website_data_cleared.emit)
             self.bridge.download_started.connect(self.on_download_started)
+            self.bridge.download_snapshot.connect(self.download_snapshot.emit)
+            self.bridge.download_events_drained.connect(self.download_events_drained.emit)
             self.bridge.permission_requested.connect(self.permission_requested.emit)
             self.bridge.permission_canceled.connect(self.permission_canceled.emit)
             self.bridge.new_window_requested.connect(self.new_window_requested.emit)
@@ -141,6 +146,8 @@ class BrowserTab(QWidget):
 
     def on_navigation_error(self, navigation_id, status):
         if self.navigation.fail(navigation_id, status):
+            if status in (6, 7, 8, 9, 10, 11, 12, 13) and is_parware_search_url(self._pending_url or self._url):
+                self.navigation.message = tr(self.home_page.language, "Parware Search is unavailable. Start the local search service and try again.")
             self.message = self.navigation.message
             self.changed.emit()
 
@@ -188,6 +195,7 @@ class BrowserTab(QWidget):
             # WebView2's dialog is anchored to its host, not the Qt home page.
             self.stack.setCurrentWidget(self.host)
             self.resize_bridge()
+        previous_pending = self._pending_url
         if method == "navigate":
             self.media_generation += 1
             self._pending_url = args[0]
@@ -197,6 +205,7 @@ class BrowserTab(QWidget):
         try:
             getattr(self.bridge, method)(*args)
         except BridgeError as exc:
+            if method == "navigate": self._pending_url = previous_pending
             if reveal_downloads: self.stack.setCurrentWidget(self.home_page)
             self.on_error(str(exc))
         self.changed.emit()

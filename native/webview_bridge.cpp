@@ -21,6 +21,17 @@ struct PendingPermission {
     ComPtr<ICoreWebView2PermissionRequestedEventArgs> args;
     ComPtr<ICoreWebView2Deferral> deferral;
 };
+struct DownloadWatch {
+    ComPtr<ICoreWebView2DownloadOperation> operation;
+    EventRegistrationToken bytes_token{}, state_token{};
+    bool bytes_registered = false, state_registered = false;
+    void detach() {
+        if (operation && bytes_registered) operation->remove_BytesReceivedChanged(bytes_token);
+        if (operation && state_registered) operation->remove_StateChanged(state_token);
+        bytes_registered = state_registered = false;
+        operation.Reset();
+    }
+};
 struct View {
     HWND child = nullptr;
     ParwareCallback callback = nullptr;
@@ -41,6 +52,56 @@ struct View {
     }
     EventRegistrationToken download_token{};
     bool download_registered = false;
+    int next_download = 1;
+    std::map<int, DownloadWatch> downloads;
+    // Run outside the operation's own callbacks. A confirmed cancelled or
+    // completed operation cannot resume; sweep even when its Python snapshot
+    // was malformed or could not be delivered.
+    void sweep_terminal_downloads() {
+        for (auto it = downloads.begin(); it != downloads.end();) {
+            auto op = it->second.operation;
+            COREWEBVIEW2_DOWNLOAD_STATE state{};
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason{};
+            bool terminal = op && SUCCEEDED(op->get_State(&state)) &&
+                (state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED ||
+                 (state == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED &&
+                  SUCCEEDED(op->get_InterruptReason(&reason)) &&
+                  reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED));
+            if (terminal) {
+                it->second.detach();
+                it = downloads.erase(it);
+            } else ++it;
+        }
+    }
+    void report_download(int id) {
+        auto it = downloads.find(id);
+        if (closed || it == downloads.end() || !it->second.operation) return;
+        auto op = it->second.operation;
+        INT64 received = 0, total = -1;
+        BOOL can_resume = FALSE;
+        COREWEBVIEW2_DOWNLOAD_STATE state{};
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason{};
+        LPWSTR uri = nullptr, path = nullptr;
+        HRESULT hr = op->get_State(&state);
+        if (SUCCEEDED(hr)) hr = op->get_BytesReceived(&received);
+        if (SUCCEEDED(hr)) hr = op->get_TotalBytesToReceive(&total);
+        if (SUCCEEDED(hr)) hr = op->get_InterruptReason(&reason);
+        if (SUCCEEDED(hr)) hr = op->get_CanResume(&can_resume);
+        if (SUCCEEDED(hr)) hr = op->get_Uri(&uri);
+        if (SUCCEEDED(hr)) hr = op->get_ResultFilePath(&path);
+        if (SUCCEEDED(hr) && uri && path) {
+            try {
+                std::wstring u(uri), p(path);
+                if (u.size() <= 8192 && p.size() <= 32767 && u.find_first_of(L"\r\n") == std::wstring::npos && p.find_first_of(L"\r\n") == std::wstring::npos) {
+                    auto text = std::to_wstring(static_cast<int>(state)) + L"\n" +
+                        std::to_wstring(static_cast<int>(reason)) + L"\n" + std::to_wstring(received) + L"\n" +
+                        std::to_wstring(total) + L"\n" + (can_resume ? L"1\n" : L"0\n") + u + L"\n" + p;
+                    emit(17, text.c_str(), id);
+                }
+            } catch (...) { error(L"Could not report download state", E_OUTOFMEMORY); }
+        } else if (FAILED(hr)) error(L"Could not inspect download operation", hr);
+        CoTaskMemFree(uri); CoTaskMemFree(path);
+    }
     EventRegistrationToken permission_token{};
     bool permission_registered = false;
     EventRegistrationToken new_window_token{};
@@ -92,6 +153,8 @@ struct View {
         }
         audio_registered = muted_registered = false;
         audio_webview.Reset();
+        for (auto& entry : downloads) entry.second.detach();
+        downloads.clear();
         if (download_registered && download_webview) download_webview->remove_DownloadStarting(download_token);
         download_registered = false;
         download_webview.Reset();
@@ -233,8 +296,48 @@ void attach(const Handle& v) {
     if (SUCCEEDED(v->webview.As(&v->download_webview))) {
         hr = v->download_webview->add_DownloadStarting(
             Callback<ICoreWebView2DownloadStartingEventHandler>(
-                [v](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs*) -> HRESULT {
-                    v->emit(11); return S_OK;
+                [v](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+                    if (v->closed || !args) return S_OK;
+                    v->emit(11);
+                    v->sweep_terminal_downloads();
+                    if (v->downloads.size() >= 256 || v->next_download == std::numeric_limits<int>::max()) {
+                        v->error(L"Download tracking limit reached; use WebView2 Downloads", E_OUTOFMEMORY);
+                        return S_OK;
+                    }
+                    ComPtr<ICoreWebView2DownloadOperation> op;
+                    HRESULT result = args->get_DownloadOperation(&op);
+                    if (FAILED(result) || !op) { v->error(L"Could not observe download", FAILED(result) ? result : E_FAIL); return S_OK; }
+                    int id = v->next_download++;
+                    try {
+                        auto& watch = v->downloads[id]; watch.operation = op;
+                        std::weak_ptr<View> weak = v;
+                        result = op->add_BytesReceivedChanged(Callback<ICoreWebView2BytesReceivedChangedEventHandler>(
+                            [weak, id](ICoreWebView2DownloadOperation*, IUnknown*) -> HRESULT {
+                                if (auto owner = weak.lock()) owner->report_download(id); return S_OK;
+                            }).Get(), &watch.bytes_token);
+                        watch.bytes_registered = SUCCEEDED(result);
+                        if (SUCCEEDED(result)) {
+                            result = op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>(
+                                [weak, id](ICoreWebView2DownloadOperation*, IUnknown*) -> HRESULT {
+                                    if (auto owner = weak.lock()) owner->report_download(id); return S_OK;
+                                }).Get(), &watch.state_token);
+                            watch.state_registered = SUCCEEDED(result);
+                        }
+                        if (FAILED(result)) {
+                            watch.detach(); v->downloads.erase(id);
+                            v->error(L"Could not subscribe to download updates", result);
+                        } else v->report_download(id);
+                    } catch (...) {
+                        // Registration may have succeeded before allocation or
+                        // reporting failed. Do not leave a partial watch behind.
+                        auto it = v->downloads.find(id);
+                        if (it != v->downloads.end()) {
+                            it->second.detach();
+                            v->downloads.erase(it);
+                        }
+                        v->error(L"Could not track download", E_OUTOFMEMORY);
+                    }
+                    return S_OK;
                 }).Get(), &v->download_token);
         v->download_registered = SUCCEEDED(hr);
         if (FAILED(hr)) v->download_webview.Reset();
@@ -383,4 +486,42 @@ extern "C" HRESULT __cdecl pw_media_script(void* handle, int request_id, const w
                 else v->emit(15, json, request_id);
                 return S_OK;
             }).Get());
+}
+
+// Commands act on the live operation; state is reported only by WebView2 events.
+extern "C" HRESULT __cdecl pw_download_action(void* handle, int id, int action) {
+    auto v = get(handle);
+    if (!v || v->closed) return E_INVALIDARG;
+    auto it = v->downloads.find(id);
+    if (it == v->downloads.end() || !it->second.operation) return E_INVALIDARG;
+    auto op = it->second.operation;
+    if (action == 1) return op->Pause();
+    if (action == 2) { BOOL allowed = FALSE; HRESULT hr = op->get_CanResume(&allowed);
+        return FAILED(hr) ? hr : (allowed ? op->Resume() : E_ACCESSDENIED); }
+    if (action == 3) return op->Cancel();
+    return E_INVALIDARG;
+}
+
+// Called on the GUI thread outside the event callback, after the terminal
+// snapshot was delivered. Interrupted downloads can auto-resume; only a
+// confirmed completion or user cancellation is safe to release here.
+extern "C" HRESULT __cdecl pw_download_release(void* handle, int id) {
+    auto v = get(handle);
+    if (!v || v->closed || id <= 0) return E_INVALIDARG;
+    auto it = v->downloads.find(id);
+    if (it == v->downloads.end()) return S_FALSE; // Already swept or released.
+    if (!it->second.operation) return E_FAIL;
+    COREWEBVIEW2_DOWNLOAD_STATE state{};
+    HRESULT hr = it->second.operation->get_State(&state);
+    if (FAILED(hr)) return hr;
+    if (state != COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED) {
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason{};
+        if (state != COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED) return E_PENDING;
+        hr = it->second.operation->get_InterruptReason(&reason);
+        if (FAILED(hr)) return hr;
+        if (reason != COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED) return E_PENDING;
+    }
+    it->second.detach();
+    v->downloads.erase(it);
+    return S_OK;
 }
