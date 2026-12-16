@@ -1,5 +1,8 @@
 # Parware 1.15.7 code review
 
+> Historical review of commit 078b063 and its fixes; subsequent changes are
+> described in `1.15.7-development-status.md`.
+
 Scope: native bridge, Qt tab/window lifecycle, navigation, SQLite, build and
 tests. Reviewed on Linux using Python 3.11; this is **not a Windows build,
 WebView2 runtime test, memory-leak test, or security audit**. The application

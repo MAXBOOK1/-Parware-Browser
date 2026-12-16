@@ -1,0 +1,84 @@
+"""Validated, atomic, per-user UI preferences. No Qt dependency."""
+from dataclasses import asdict, dataclass, fields, replace
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+
+@dataclass(frozen=True)
+class Preferences:
+    theme: str = "dark"
+    accent: str = "#9d8aff"
+    language: str = "en"
+    toolbar_position: str = "top"
+    tab_position: str = "top"
+    tab_shape: str = "rounded"
+    density: str = "comfortable"
+    font_size: int = 10
+    show_back: bool = True
+    show_forward: bool = True
+    show_reload: bool = True
+    show_home: bool = True
+    show_bookmark: bool = True
+    show_bookmarks: bool = True
+    show_history: bool = True
+
+    def validate(self):
+        choices = {"theme": ("dark", "light"), "language": ("en", "ar"),
+                   "toolbar_position": ("top", "bottom"), "tab_position": ("top", "bottom"),
+                   "tab_shape": ("rounded", "square"), "density": ("compact", "comfortable", "spacious")}
+        for name, allowed in choices.items():
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"Invalid preference: {name}")
+        if not isinstance(self.accent, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", self.accent):
+            raise ValueError("Invalid preference: accent")
+        if type(self.font_size) is not int or not 9 <= self.font_size <= 16:
+            raise ValueError("Invalid preference: font_size")
+        for field in fields(self):
+            if field.name.startswith("show_") and type(getattr(self, field.name)) is not bool:
+                raise ValueError(f"Invalid preference: {field.name}")
+        return self
+
+    def updated(self, **changes):
+        return replace(self, **changes).validate()
+
+
+class PreferenceStore:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+
+    def load(self):
+        try:
+            with self.path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            return Preferences()
+        if not isinstance(data, dict):
+            raise ValueError("Preferences must be a JSON object.")
+        valid = {field.name for field in fields(Preferences)}
+        # Unknown fields may belong to a newer version; never silently erase them.
+        if data.keys() - valid:
+            raise ValueError("Preferences contain unknown fields.")
+        try:
+            return Preferences(**data).validate()
+        except TypeError as exc:
+            raise ValueError("Invalid preferences.") from exc
+
+    def save(self, preferences: Preferences):
+        preferences.validate()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
+                                             prefix=".preferences-", suffix=".tmp", delete=False) as f:
+                tmp = Path(f.name)
+                json.dump(asdict(preferences), f, ensure_ascii=False, indent=2)
+                f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        finally:
+            if tmp is not None and tmp.exists():
+                tmp.unlink()

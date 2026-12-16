@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 try:
-    from PySide6.QtCore import QObject, Signal
+    from PySide6.QtCore import QObject, Signal, Qt
     from PySide6.QtWidgets import QApplication
 except ImportError as exc:
     QT_IMPORT_ERROR = str(exc)
@@ -15,6 +15,7 @@ except ImportError as exc:
 
 if QApplication:
     from parware.window import BrowserWindow, HOME
+    from parware.customization import CustomizationDialog
     class FakeBridge(QObject):
         ready = Signal()
         source_changed = Signal(str)
@@ -118,3 +119,35 @@ class WindowTests(unittest.TestCase):
                 self.assertFalse(window.library_action.isEnabled())
             finally:
                 window.close()
+
+    def test_preferences_change_ui_and_persist(self):
+        window = self.window
+        self.assertTrue(window.update_preferences(theme="light", language="ar", toolbar_position="bottom", tab_position="bottom", tab_shape="square", show_home=False, font_size=13))
+        self.assertEqual(window.layoutDirection(), Qt.LayoutDirection.RightToLeft)
+        self.assertEqual(window.address.layoutDirection(), Qt.LayoutDirection.LeftToRight)
+        self.assertEqual(window.toolBarArea(window.bar), Qt.ToolBarArea.BottomToolBarArea)
+        self.assertEqual(window.tabs.tabPosition(), window.tabs.TabPosition.South)
+        self.assertFalse(window.home_action.isVisible())
+        self.assertIn("#f4f5fa", window.styleSheet())
+        self.assertEqual(window.preference_store.load(), window.preferences)
+        other = BrowserWindow(Path("unused.dll"))
+        try:
+            self.assertEqual(other.preferences, window.preferences)
+            self.assertEqual(other.layoutDirection(), Qt.LayoutDirection.RightToLeft)
+        finally:
+            other.close()
+
+    def test_customization_controls_and_failed_save(self):
+        dialog = CustomizationDialog(self.window)
+        try:
+            dialog.combos["theme"].setCurrentIndex(dialog.combos["theme"].findData("light"))
+            self.assertEqual(self.window.preferences.theme, "light")
+            dialog.checks["back"].setChecked(False)
+            self.assertFalse(self.window.back_action.isVisible())
+            previous = self.window.preferences
+            with patch.object(self.window.preference_store, "save", side_effect=OSError("failure")):
+                dialog.size.setValue(14)
+            self.assertEqual(self.window.preferences, previous)
+            self.assertEqual(dialog.size.value(), previous.font_size)
+        finally:
+            dialog.close()

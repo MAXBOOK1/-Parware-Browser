@@ -2,15 +2,18 @@ from pathlib import Path
 import logging
 import sqlite3
 
-from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, Signal, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QDialog, QLineEdit, QMainWindow, QTabWidget, QToolBar)
 
 from .address import resolve_address
+from .customization import CustomizationDialog
+from .i18n import tr
+from .preferences import Preferences, PreferenceStore
 from .library import LibraryDialog
 from .storage import Store
 from .tab import BrowserTab
-from .theme import Theme, stylesheet
+from .theme import from_preferences, stylesheet
 
 HOME = "https://www.bing.com/"
 log = logging.getLogger(__name__)
@@ -38,7 +41,6 @@ class BrowserWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Parware 1.15.7")
         self.resize(1200, 800)
-        self.setStyleSheet(stylesheet(Theme()))
         self._dll_path = dll_path
         self._closing = False
         self._displayed_tab = None
@@ -46,6 +48,15 @@ class BrowserWindow(QMainWindow):
         self.pool.setMaxThreadCount(1)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
         self.profile = Path(root) / "WebView2" if root else None
+        self.preference_store = PreferenceStore(Path(root) / "preferences.json") if root else None
+        self.preferences = Preferences()
+        self._preferences_error = ""
+        try:
+            if not self.preference_store:
+                raise OSError("No writable application data location is available.")
+            self.preferences = self.preference_store.load()
+        except (OSError, ValueError) as exc:
+            self._preferences_error = str(exc)
         self.store = None
         self._storage_error = ""
         try:
@@ -56,10 +67,11 @@ class BrowserWindow(QMainWindow):
         self.tabs = QTabWidget(self)
         self.tabs.setTabsClosable(True)
         self.tabs.setMovable(True)
+        self.tabs.tabBar().setAccessibleName("Tabs")
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.refresh)
         self.setCentralWidget(self.tabs)
-        bar = QToolBar("Navigation", self)
+        bar = self.bar = QToolBar("Navigation", self)
         bar.setMovable(False)
         self.addToolBar(bar)
         self.back_action = self._action(bar, "←", "Back", self.back, "Alt+Left")
@@ -69,17 +81,23 @@ class BrowserWindow(QMainWindow):
         self.address = QLineEdit(self)
         self.address.setPlaceholderText("Search or enter a web address")
         self.address.setAccessibleName("Address and search")
+        self.address.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.address.returnPressed.connect(self.navigate_input)
         bar.addWidget(self.address)
         self.bookmark_action = self._action(bar, "☆", "Bookmark current page", self.bookmark_current, "Ctrl+D")
         self.library_action = self._action(bar, "Bookmarks", "Manage bookmarks", self.bookmarks, "Ctrl+Shift+B")
         self.history_action = self._action(bar, "History", "Browsing history", self.history, "Ctrl+H")
-        self._action(bar, "+", "New tab", self.new_tab, "Ctrl+T")
+        self.new_action = self._action(bar, "+", "New tab", self.new_tab, "Ctrl+T")
+        self.customize_action = self._action(bar, "⚙", "Customize", self.customize, "Ctrl+,")
+        self.customize_action.setEnabled(not bool(self._preferences_error))
         self._shortcut("Ctrl+W", self.close_current_tab)
         self._shortcut("Ctrl+L", self._focus_address)
+        self.apply_preferences()
         self.new_tab()
         self.refresh()
-        if self._storage_error: self.statusBar().showMessage(self._storage_error)
+        if self._preferences_error:
+            self.statusBar().showMessage(self.t("Preferences could not be loaded: {error}", error=self._preferences_error))
+        elif self._storage_error: self.statusBar().showMessage(self._storage_error)
 
     def _action(self, bar, label, tooltip, slot, shortcut):
         action = QAction(label, self)
@@ -99,7 +117,7 @@ class BrowserWindow(QMainWindow):
         # QAction passes a checked bool, not a URL.
         if not isinstance(url, str): url = HOME
         if not self.profile:
-            self.statusBar().showMessage("No writable application data location is available.")
+            self.statusBar().showMessage(self.t("No writable application data location is available."))
             return
         tab = BrowserTab(self._dll_path, self.profile, url, self.tabs)
         tab.changed.connect(lambda t=tab: self.tab_changed(t))
@@ -124,7 +142,8 @@ class BrowserWindow(QMainWindow):
     def tab_changed(self, tab):
         index = self.tabs.indexOf(tab)
         if index < 0: return
-        self.tabs.setTabText(index, ("◌ " if tab.loading else "") + (tab.title or "New tab")[:32])
+        title = self.t("New tab") if tab.title == "New tab" else (tab.title or self.t("New tab"))
+        self.tabs.setTabText(index, ("◌ " if tab.loading else "") + title[:32])
         self.tabs.setTabToolTip(index, tab.url or tab.message)
         if tab is self.current(): self.refresh()
 
@@ -145,7 +164,7 @@ class BrowserWindow(QMainWindow):
         self.bookmark_action.setEnabled(bool(ready and self.store and tab.url.startswith(("https://", "http://"))))
         self.library_action.setEnabled(bool(self.store))
         self.history_action.setEnabled(bool(self.store))
-        self.statusBar().showMessage(tab.message if tab else self._storage_error)
+        self.statusBar().showMessage(self.t(tab.message) if tab else self._storage_error)
 
     def save_visit(self, title, url):
         if self.store:
@@ -179,17 +198,76 @@ class BrowserWindow(QMainWindow):
         if not tab or not self.store: return
         try:
             self.store.add_bookmark(tab.title, tab.url)
-            self.statusBar().showMessage("Bookmark added", 3000)
-        except (ValueError, sqlite3.Error, OSError) as exc: self.show_error(f"Could not add bookmark: {exc}")
+            self.statusBar().showMessage(self.t("Bookmark added"), 3000)
+        except (ValueError, sqlite3.Error, OSError) as exc: self.show_error(self.t("Could not add bookmark: {error}", error=str(exc)))
 
     def open_library(self, kind):
         if not self.store: return
-        dialog = LibraryDialog(self.store, kind, self)
+        dialog = LibraryDialog(self.store, kind, self, language=self.preferences.language)
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.url:
-            self.run("navigate", dialog.url)
+            if not self.current() or not self.current().ready:
+                self.show_error(self.t("Browser is not ready to navigate."))
+            else:
+                self.run("navigate", dialog.url)
 
     def bookmarks(self): self.open_library("bookmarks")
     def history(self): self.open_library("history")
+
+    def t(self, text, **kwargs):
+        return tr(self.preferences.language, text, **kwargs)
+
+    def customize(self):
+        if self.preference_store and not self._preferences_error:
+            CustomizationDialog(self).exec()
+
+    def update_preferences(self, **changes):
+        try:
+            updated = self.preferences.updated(**changes)
+        except ValueError as exc:
+            self.show_error(self.t("Preferences could not be saved: {error}", error=str(exc)))
+            return False
+        return self.replace_preferences(updated)
+
+    def replace_preferences(self, preferences):
+        try:
+            if not self.preference_store or self._preferences_error:
+                raise OSError("Preferences storage is unavailable.")
+            self.preference_store.save(preferences)
+        except (OSError, ValueError) as exc:
+            self.show_error(self.t("Preferences could not be saved: {error}", error=str(exc)))
+            return False
+        self.preferences = preferences
+        self.apply_preferences()
+        return True
+
+    def apply_preferences(self):
+        p = self.preferences
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft if p.language == "ar" else Qt.LayoutDirection.LeftToRight)
+        self.address.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.setStyleSheet(stylesheet(from_preferences(p)))
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea if p.toolbar_position == "top" else Qt.ToolBarArea.BottomToolBarArea, self.bar)
+        self.tabs.setTabPosition(QTabWidget.TabPosition.North if p.tab_position == "top" else QTabWidget.TabPosition.South)
+        actions = {"back": self.back_action, "forward": self.forward_action, "reload": self.reload_action,
+                   "home": self.home_action, "bookmark": self.bookmark_action,
+                   "bookmarks": self.library_action, "history": self.history_action}
+        for key, action in actions.items(): action.setVisible(getattr(p, "show_" + key))
+        self.back_action.setText("→" if p.language == "ar" else "←")
+        self.forward_action.setText("←" if p.language == "ar" else "→")
+        self.library_action.setText(self.t("Bookmarks")); self.history_action.setText(self.t("History"))
+        for action, name, shortcut in ((self.back_action, "Back", "Alt+Left"), (self.forward_action, "Forward", "Alt+Right"),
+                (self.reload_action, "Reload", "Ctrl+R"), (self.home_action, "Home", "Alt+Home"),
+                (self.bookmark_action, "Bookmark current page", "Ctrl+D"), (self.library_action, "Manage bookmarks", "Ctrl+Shift+B"),
+                (self.history_action, "Browsing history", "Ctrl+H"), (self.new_action, "New tab", "Ctrl+T"),
+                (self.customize_action, "Customize", "Ctrl+,")):
+            action.setToolTip(f"{self.t(name)} ({shortcut})")
+            action.setStatusTip(self.t(name))
+            button = self.bar.widgetForAction(action)
+            if button: button.setAccessibleName(self.t(name))
+        self.tabs.tabBar().setAccessibleName(self.t("Tabs"))
+        self.address.setPlaceholderText(self.t("Search or enter a web address"))
+        self.address.setAccessibleName(self.t("Address and search"))
+        for index in range(self.tabs.count()): self.tab_changed(self.tabs.widget(index))
+        self.refresh()
 
     def closeEvent(self, event):
         self._closing = True

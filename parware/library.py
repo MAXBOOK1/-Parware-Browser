@@ -1,37 +1,48 @@
 """History and bookmark management dialogs."""
 import sqlite3
+from .i18n import tr
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QInputDialog,
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QInputDialog,
                                QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout)
 
 
 class LibraryDialog(QDialog):
-    def __init__(self, store, kind, parent=None):
+    def __init__(self, store, kind, parent=None, language="en"):
         super().__init__(parent)
         self.store, self.kind, self.url = store, kind, None
-        self.setWindowTitle("Bookmarks" if kind == "bookmarks" else "History")
+        self.language = language
+        self.setWindowTitle(self.t("Bookmarks" if kind == "bookmarks" else "History"))
         self.resize(660, 420)
         layout = QVBoxLayout(self)
         self.items = QListWidget(self)
         self.items.setAccessibleName(self.windowTitle())
         self.items.itemDoubleClicked.connect(self.open_selected)
+        self.items.currentItemChanged.connect(self.update_selection)
         layout.addWidget(self.items)
         buttons = QHBoxLayout()
-        open_button = QPushButton("Open", self)
-        open_button.clicked.connect(self.open_selected)
-        buttons.addWidget(open_button)
+        self.open_button = QPushButton(self.t("Open"), self)
+        self.open_button.clicked.connect(self.open_selected)
+        buttons.addWidget(self.open_button)
+        self.selection_buttons = [self.open_button]
         if kind == "bookmarks":
             for label, action in (("Add", self.add), ("Edit", self.edit), ("Delete", self.delete)):
-                button = QPushButton(label, self); button.clicked.connect(action); buttons.addWidget(button)
+                button = QPushButton(self.t(label), self); button.clicked.connect(action); buttons.addWidget(button)
+                if label in ("Edit", "Delete"): self.selection_buttons.append(button)
         buttons.addStretch()
         layout.addLayout(buttons)
-        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        close.rejected.connect(self.reject)
+        close = QPushButton(self.t("Close"), self)
+        close.clicked.connect(self.reject)
         layout.addWidget(close)
         self.refresh()
+        self.update_selection()
+
+    def update_selection(self, *_):
+        for button in self.selection_buttons: button.setEnabled(self.items.currentItem() is not None)
+
+    def t(self, text, **kwargs): return tr(self.language, text, **kwargs)
 
     def failure(self, exc):
-        QMessageBox.warning(self, "Library error", str(exc))
+        QMessageBox.warning(self, self.t("Library error"), str(exc))
 
     def refresh(self):
         self.items.clear()
@@ -56,9 +67,9 @@ class LibraryDialog(QDialog):
             self.accept()
 
     def fields(self, title="", url="https://"):
-        title, ok = QInputDialog.getText(self, "Bookmark", "Name:", text=title)
+        title, ok = QInputDialog.getText(self, self.t("Bookmark"), self.t("Name:"), text=title)
         if not ok: return None
-        url, ok = QInputDialog.getText(self, "Bookmark", "HTTP or HTTPS URL:", text=url)
+        url, ok = QInputDialog.getText(self, self.t("Bookmark"), self.t("HTTP or HTTPS URL:"), text=url)
         return (title, url) if ok else None
 
     def add(self):
@@ -80,7 +91,11 @@ class LibraryDialog(QDialog):
     def delete(self):
         row = self.selected()
         if not row: return
-        if QMessageBox.question(self, "Delete bookmark", f"Delete ‘{row[1]}’?") != QMessageBox.StandardButton.Yes: return
+        box = QMessageBox(QMessageBox.Icon.Question, self.t("Delete bookmark"), self.t("Delete ‘{title}’?", title=row[1]), parent=self)
+        confirm = box.addButton(self.t("Delete"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(self.t("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is not confirm: return
         try:
             self.store.delete_bookmark(row[0]); self.refresh()
         except (ValueError, sqlite3.Error, OSError) as exc: self.failure(exc)

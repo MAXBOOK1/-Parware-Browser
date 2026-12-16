@@ -1,8 +1,4 @@
-"""Presentation tokens, isolated from browser and persistence logic.
-
-Future customization may replace these tokens; no unimplemented settings are
-exposed to users in this milestone.
-"""
+"""Validated theme tokens and QSS for browser chrome."""
 from dataclasses import dataclass
 
 
@@ -16,18 +12,36 @@ class Theme:
     accent: str = "#9d8aff"
     font_family: str = "Segoe UI"
     font_size: int = 10
+    density: str = "comfortable"
+    tab_shape: str = "rounded"
+
+
+def from_preferences(p):
+    colors = ("#101117", "#1b1d27", "#343746", "#f4f4fa", "#a6a9bb") if p.theme == "dark" else (
+        "#f4f5fa", "#ffffff", "#d4d8e4", "#1b2030", "#657086")
+    return Theme(*colors, accent=p.accent, font_size=p.font_size, density=p.density, tab_shape=p.tab_shape)
 
 
 def stylesheet(t: Theme) -> str:
+    padding, spacing = {"compact": (5, 3), "comfortable": (9, 6), "spacious": (13, 9)}[t.density]
+    radius = 8 if t.tab_shape == "rounded" else 0
     return f"""
-    QMainWindow, QWidget#browserRoot {{ background: {t.background}; color: {t.foreground}; }}
-    QWidget {{ font-family: '{t.font_family}'; font-size: {t.font_size}pt; font-weight: 700; color: {t.foreground}; }}
-    QToolBar {{ background: {t.surface}; border: 0; border-bottom: 1px solid {t.border}; spacing: 6px; padding: 10px; }}
-    QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 7px; min-width: 35px; min-height: 32px; }}
-    QToolButton:hover {{ background: {t.border}; }}
-    QToolButton:pressed {{ background: {t.accent}; color: {t.background}; }}
-    QToolButton:disabled {{ color: {t.muted}; }}
-    QToolButton:focus, QLineEdit:focus {{ border: 1px solid {t.accent}; }}
-    QLineEdit {{ background: {t.background}; border: 1px solid {t.border}; border-radius: 8px; padding: 8px 12px; selection-background-color: {t.accent}; }}
+    QWidget {{ background-color: {t.background}; color: {t.foreground}; font-family: '{t.font_family}'; font-size: {t.font_size}pt; font-weight: 700; }}
+    QToolBar {{ background: {t.surface}; border: 0; border-bottom: 1px solid {t.border}; spacing: {spacing}px; padding: {padding}px; }}
+    QToolButton, QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 7px; min-height: 30px; padding: 3px 9px; }}
+    QPushButton {{ border-color: {t.border}; background: {t.surface}; }}
+    QToolButton:hover, QPushButton:hover {{ background: {t.border}; }}
+    QToolButton:pressed, QPushButton:pressed {{ border-color: {t.accent}; }}
+    QToolButton:disabled, QPushButton:disabled {{ color: {t.muted}; }}
+    QToolButton:focus, QPushButton:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border: 1px solid {t.accent}; }}
+    QLineEdit, QComboBox, QSpinBox, QListWidget {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; padding: 6px 10px; selection-background-color: {t.accent}; }}
+    QTabWidget::pane {{ border: 0; background: {t.background}; }}
+    QTabBar::tab {{ background: {t.background}; border: 1px solid transparent; border-radius: {radius}px; padding: {padding}px 16px; margin: 3px 2px; color: {t.muted}; min-width: 90px; }}
+    QTabBar::tab:hover {{ background: {t.border}; color: {t.foreground}; }}
+    QTabBar::tab:selected {{ background: {t.surface}; color: {t.foreground}; border-bottom: 2px solid {t.accent}; }}
     QStatusBar {{ background: {t.surface}; color: {t.muted}; }}
+    QCheckBox {{ spacing: 8px; }}
+    QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {t.border}; border-radius: 3px; background: {t.surface}; }}
+    QCheckBox::indicator:checked {{ background: {t.accent}; }}
+    QToolTip {{ color: {t.foreground}; background: {t.surface}; border: 1px solid {t.border}; }}
     """
