@@ -21,3 +21,18 @@ class NavigationTests(unittest.TestCase):
         self.assertTrue(state.complete("7", False))
         self.assertFalse(state.loading)
         self.assertIn("14", state.message)
+
+    def test_duplicate_completion_and_late_error_are_ignored(self):
+        state = NavigationState()
+        state.start("1")
+        self.assertTrue(state.complete("1", True))
+        self.assertFalse(state.complete("1", True))
+        self.assertFalse(state.fail("1", 2))
+        self.assertEqual(state.message, "Page loaded")
+
+    def test_failure_without_details_is_not_left_loading(self):
+        state = NavigationState()
+        state.start("2")
+        self.assertTrue(state.complete("2", False))
+        self.assertFalse(state.loading)
+        self.assertIn("failed", state.message)

@@ -78,6 +78,7 @@ class BrowserWindow(QMainWindow):
         self._shortcut("Ctrl+W", self.close_current_tab)
         self._shortcut("Ctrl+L", self._focus_address)
         self.new_tab()
+        self.refresh()
         if self._storage_error: self.statusBar().showMessage(self._storage_error)
 
     def _action(self, bar, label, tooltip, slot, shortcut):

@@ -10,7 +10,7 @@ def validate_url(url: str) -> str:
     value = url.strip()
     try:
         parts = urlsplit(value)
-        if parts.scheme.lower() not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname or parts.username is not None or parts.password is not None:
             raise ValueError("Enter an HTTP or HTTPS URL without credentials.")
         _ = parts.port
         if any(ord(c) < 32 or c.isspace() for c in value):

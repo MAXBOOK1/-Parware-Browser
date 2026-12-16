@@ -1,0 +1,72 @@
+"""Exercise ctypes signatures and thread checks with a fake DLL, not WebView2."""
+import importlib.util
+import subprocess
+import sys
+import unittest
+
+
+@unittest.skipUnless(importlib.util.find_spec("PySide6"), "PySide6 Essentials not installed")
+class BridgeContractTests(unittest.TestCase):
+    def test_fake_dll_and_gui_thread_guard_in_separate_process(self):
+        # Separate process avoids installing a QCoreApplication singleton into
+        # the QApplication-based test process.
+        code = r'''
+import ctypes
+import tempfile
+import threading
+from pathlib import Path
+from unittest.mock import patch
+from PySide6.QtCore import QCoreApplication
+from parware import bridge
+app = QCoreApplication([])
+
+class Function:
+    def __init__(self, func): self.func = func
+    def __call__(self, *args): return self.func(*args)
+
+class DLL:
+    def __init__(self):
+        self.calls = []
+        self.pw_initialize = Function(lambda: 0)
+        self.pw_create = Function(self.create)
+        self.pw_destroy = Function(lambda handle: self.calls.append(("destroy", handle.value)))
+        self.pw_resize = Function(lambda *args: 0)
+        self.pw_navigate = Function(lambda handle, url: self.calls.append(("navigate", url)) or 0)
+        self.pw_back = Function(lambda *args: 0)
+        self.pw_forward = Function(lambda *args: 0)
+        self.pw_reload = Function(lambda *args: 0)
+    def create(self, hwnd, profile, callback, context, result):
+        self.callback = callback
+        ctypes.cast(result, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.c_void_p(123)
+        return 0
+
+dll = DLL()
+with tempfile.TemporaryDirectory() as temp:
+    profile = Path(temp) / "profile"
+    dll_path = Path(temp) / "bridge.dll"
+    with patch.object(bridge.os, "name", "nt"), patch.object(bridge.ctypes, "CDLL", return_value=dll):
+        view = bridge.WebViewBridge(1, profile, dll_path)
+        observed = []
+        view.navigation_started.connect(lambda ident: observed.append(("start", ident)))
+        view.navigation_completed.connect(lambda ident, ok: observed.append(("done", ident, ok)))
+        view.error.connect(lambda text: observed.append(("error", text)))
+        dll.callback(None, 6, "42", 0)
+        dll.callback(None, 3, "42", 1)
+        dll.callback(None, 4, "failure", -1)
+        assert observed == [("start", "42"), ("done", "42", True), ("error", "failure (code 0xFFFFFFFF)")], observed
+        view.navigate("https://example.org/")
+        errors = []
+        def wrong_thread():
+            try: view.back()
+            except RuntimeError as exc: errors.append(str(exc))
+        thread = threading.Thread(target=wrong_thread)
+        thread.start(); thread.join()
+        assert errors and "GUI thread" in errors[0], errors
+        view.close(); view.close()
+        assert dll.calls == [("navigate", "https://example.org/"), ("destroy", 123)], dll.calls
+        try: view.reload()
+        except bridge.BridgeError: pass
+        else: raise AssertionError("closed handle accepted")
+'''
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

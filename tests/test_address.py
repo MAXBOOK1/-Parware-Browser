@@ -16,7 +16,7 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(resolve_address("parware"), "https://www.bing.com/search?q=parware")
 
     def test_reject_invalid_inputs(self):
-        for text in ("", " \t", "javascript:alert(1)", "file:///etc/passwd", "https://", "https://user:pass@example.com", "http://example.com:99999", "abc\nxyz"):
+        for text in ("", " \t", "javascript:alert(1)", "file:///etc/passwd", "https://", "https://user:pass@example.com", "http://example.com:99999", "https://@example.com", "https://example.com/a b", "abc\nxyz"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 resolve_address(text)
 

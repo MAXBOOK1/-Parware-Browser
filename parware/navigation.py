@@ -14,15 +14,17 @@ class NavigationState:
         self.message = "Loading…"
 
     def fail(self, navigation_id: str, code: int) -> bool:
-        if navigation_id != self.navigation_id:
+        if not self.loading or navigation_id != self.navigation_id:
             return False
         self.message = f"Navigation failed (WebView2 error {code})."
         return True
 
     def complete(self, navigation_id: str, success: bool) -> bool:
-        if navigation_id != self.navigation_id:
+        if not self.loading or navigation_id != self.navigation_id:
             return False
         self.loading = False
         if success:
             self.message = "Page loaded"
+        elif self.message == "Loading…":
+            self.message = "Navigation failed (error details unavailable)."
         return True

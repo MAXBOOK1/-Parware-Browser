@@ -14,7 +14,9 @@ def resolve_address(value: str) -> str:
     if "://" in text:
         try:
             parts = urlsplit(text)
-            if parts.scheme.lower() not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+            if (parts.scheme.lower() not in ("http", "https") or not parts.hostname
+                    or parts.username is not None or parts.password is not None
+                    or any(c.isspace() for c in text)):
                 raise ValueError("Only HTTP and HTTPS addresses are supported.")
             _ = parts.port
         except ValueError as exc:
@@ -35,7 +37,7 @@ def resolve_address(value: str) -> str:
             is_ip = True
         except ValueError:
             pass
-        if host and not candidate.username and not candidate.password and ("." in host or host.lower() == "localhost" or is_ip):
+        if host and candidate.username is None and candidate.password is None and ("." in host or host.lower() == "localhost" or is_ip):
             return "https://" + text
     except ValueError as exc:
         raise ValueError("Invalid web address.") from exc

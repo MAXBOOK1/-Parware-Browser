@@ -1,3 +1,7 @@
+#if !defined(_M_X64)
+#error Parware WebView2 bridge requires an x64 MSVC target.
+#endif
+
 #include "webview_bridge.h"
 #include <WebView2.h>
 #include <wrl.h>

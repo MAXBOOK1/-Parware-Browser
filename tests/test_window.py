@@ -107,3 +107,14 @@ class WindowTests(unittest.TestCase):
         self.window.close_current_tab()
         self.assertTrue(self.bridge.closed)
         self.assertEqual(self.window.tabs.count(), 1)
+
+    def test_missing_app_data_disables_navigation(self):
+        with patch("parware.window.QStandardPaths.writableLocation", return_value=""):
+            window = BrowserWindow(Path("unused.dll"))
+            try:
+                self.assertEqual(window.tabs.count(), 0)
+                self.assertFalse(window.address.isEnabled())
+                self.assertFalse(window.reload_action.isEnabled())
+                self.assertFalse(window.library_action.isEnabled())
+            finally:
+                window.close()

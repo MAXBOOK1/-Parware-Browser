@@ -5,6 +5,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from .threading_guard import require_gui_thread
+
 EVENT_CALLBACK = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_int)
 HRESULT = ctypes.c_int32
 _com_initialized = False
@@ -31,6 +33,7 @@ class WebViewBridge(QObject):
     history_changed = Signal(bool, bool)
 
     def __init__(self, parent_hwnd: int, profile: Path, dll_path: Path, parent=None):
+        require_gui_thread()
         super().__init__(parent)
         if os.name != "nt":
             raise BridgeError("The WebView2 bridge requires Windows.")
@@ -83,6 +86,7 @@ class WebViewBridge(QObject):
             self.process_failed.emit(value)
 
     def _call(self, name, *args):
+        require_gui_thread()
         if not self._handle:
             raise BridgeError("WebView2 has been closed.")
         check_hresult(getattr(self._dll, "pw_" + name)(self._handle, *args), name)
@@ -94,6 +98,7 @@ class WebViewBridge(QObject):
     def resize(self, width, height): self._call("resize", width, height)
 
     def close(self):
+        require_gui_thread()
         if self._handle:
             self._dll.pw_destroy(self._handle)
             self._handle = ctypes.c_void_p()

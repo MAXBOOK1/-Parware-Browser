@@ -45,5 +45,5 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(len(self.store.history()), 20)
 
     def test_url_rejection(self):
-        for url in ("", "file:///etc/passwd", "javascript:alert(1)", "https://a:b@example.org", "https://example.com:99999", "https://example.com/hello world", "http://[broken"):
+        for url in ("", "file:///etc/passwd", "javascript:alert(1)", "https://a:b@example.org", "https://@example.org", "https://example.com:99999", "https://example.com/hello world", "http://[broken"):
             with self.subTest(url=url), self.assertRaises(ValueError): validate_url(url)
