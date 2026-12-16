@@ -11,7 +11,9 @@ of Windows runtime behavior.
   shortcut controls; actual web navigation goes to the bridge.
 - `parware/bridge.py` defines the ctypes ABI and signals. `native/` implements
   a Windows x64 C++ DLL with a child HWND and asynchronous WebView2 creation.
-  Calls and callbacks must remain on the Qt GUI STA. The native lifetime and
+  Calls and callbacks must remain on the Qt GUI STA. Python queues native callback
+  delivery to the GUI event loop, drops pending callbacks on close, and invalidates
+  the handle before native destruction. The native lifetime and
   cleanup model needs Windows build/stress verification.
 - `storage.py` stores bookmarks, one-level bookmark folders, shortcuts and
   history in SQLite. Existing bookmark tables are migrated by adding a nullable

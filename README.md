@@ -54,3 +54,5 @@ window tests require working PySide6 Qt Widgets and system graphics libraries;
 Linux users can set `QT_QPA_PLATFORM=offscreen`. Tests with fake bridge objects
 are not WebView2 integration tests. Windows build, runtime, resize, accessibility,
 permissions, downloads and shutdown must be tested separately before release.
+See the [Windows WebView2 checklist](docs/windows-webview2-verification.md) and
+its loopback-only manual test fixture.

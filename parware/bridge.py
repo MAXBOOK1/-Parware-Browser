@@ -1,15 +1,18 @@
 """ctypes binding to the native WebView2 bridge; used on the Qt GUI thread only."""
+from collections import deque
 import ctypes
+import logging
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from .threading_guard import require_gui_thread
 
 EVENT_CALLBACK = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_int)
 HRESULT = ctypes.c_int32
 _com_initialized = False
+log = logging.getLogger(__name__)
 
 
 class BridgeError(RuntimeError):
@@ -46,13 +49,24 @@ class WebViewBridge(QObject):
         except AttributeError as exc:
             raise BridgeError(f"Native bridge has an incompatible API: {exc}") from exc
         self._handle = ctypes.c_void_p()
+        self._closed = False
+        self._events = deque()
+        self._drain_scheduled = False
         self._callback = EVENT_CALLBACK(self._dispatch)
         global _com_initialized
         if not _com_initialized:
             check_hresult(self._dll.pw_initialize(), "COM initialization (GUI thread must be STA)")
             _com_initialized = True
         profile.mkdir(parents=True, exist_ok=True)
-        check_hresult(self._dll.pw_create(ctypes.c_void_p(parent_hwnd), str(profile), self._callback, None, ctypes.byref(self._handle)), "WebView2 initialization")
+        result = self._dll.pw_create(ctypes.c_void_p(parent_hwnd), str(profile), self._callback, None, ctypes.byref(self._handle))
+        if result < 0:
+            self._closed = True
+            self._events.clear()
+        check_hresult(result, "WebView2 initialization")
+        if not self._handle:
+            self._closed = True
+            self._events.clear()
+            raise BridgeError("WebView2 initialization returned no native handle.")
 
     def _configure(self):
         dll = self._dll
@@ -66,6 +80,26 @@ class WebViewBridge(QObject):
             func = getattr(dll, name); func.argtypes = [ctypes.c_void_p]; func.restype = HRESULT
 
     def _dispatch(self, _context, event, text, value):
+        # Copy borrowed data and defer delivery until the GUI loop runs. In
+        # particular, a reentrant create callback cannot precede connections.
+        if self._closed:
+            return
+        try:
+            require_gui_thread()
+            self._events.append((event, text or "", value))
+            if not self._drain_scheduled:
+                self._drain_scheduled = True
+                QTimer.singleShot(0, self._drain_events)
+        except Exception:
+            # ctypes must not let Python exceptions escape through a C callback.
+            log.exception("WebView2 callback could not be queued")
+
+    def _drain_events(self):
+        self._drain_scheduled = False
+        while self._events and not self._closed:
+            self._emit_event(*self._events.popleft())
+
+    def _emit_event(self, event, text, value):
         if event == 1:
             self.ready.emit()
         elif event == 2:
@@ -87,7 +121,7 @@ class WebViewBridge(QObject):
 
     def _call(self, name, *args):
         require_gui_thread()
-        if not self._handle:
+        if self._closed or not self._handle:
             raise BridgeError("WebView2 has been closed.")
         check_hresult(getattr(self._dll, "pw_" + name)(self._handle, *args), name)
 
@@ -100,6 +134,9 @@ class WebViewBridge(QObject):
 
     def close(self):
         require_gui_thread()
-        if self._handle:
-            self._dll.pw_destroy(self._handle)
-            self._handle = ctypes.c_void_p()
+        if not self._closed:
+            self._closed = True
+            self._events.clear()
+            handle, self._handle = self._handle, ctypes.c_void_p()
+            if handle:
+                self._dll.pw_destroy(handle)

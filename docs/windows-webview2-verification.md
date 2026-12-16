@@ -1,0 +1,87 @@
+# Windows WebView2 verification checklist
+
+**Status:** none of the native Windows checks below have been run in this Linux
+environment. This document is a test plan, not a feature-completion claim.
+Follow the build steps in [README](../README.md) first and rebuild the DLL after
+any bridge change. Record Windows, architecture, Python, PySide6, SDK and
+Evergreen Runtime versions alongside each result. Run both Debug and Release.
+
+## Local fixture
+
+From the activated environment, run `python tools\webview_test_server.py` in a
+separate terminal. Open `http://127.0.0.1:8765/` in Parware. The fixture listens
+only on IPv4 loopback, serves a fixed attachment and an innocuous test cookie,
+and exposes buttons for real browser permission requests. It does not generate
+or simulate native WebView2 events, collect media, store the test download, or
+report success on behalf of the browser. Stop it with Ctrl+C after testing.
+Tests of the fixture only validate HTTP behavior; they do not test WebView2.
+Use an isolated Windows test account and profile; do not use real private data.
+
+## Initialization, ABI and lifecycle
+
+- [ ] Verify DLL exports and ctypes calling convention against the x64 SDK.
+      Run with matching Python 3.13 and PySide6; confirm an incompatible or old
+      DLL reports a useful error, and rebuild after any API changes.
+- [ ] Run with Evergreen Runtime installed, missing, damaged and incompatible;
+      with invalid/unwritable user-data folder; and with wrong COM apartment.
+      Confirm that no test hangs and that errors remain visible.
+- [ ] Open many tabs; close during environment creation, controller creation,
+      event registration, navigation and page loading. Repeat under a native
+      debugger and verify callbacks after closure do not reach freed Python
+      state, event handlers are removed, controllers close and HWNDs are freed.
+- [ ] Check simultaneous same-profile tabs, UI responsiveness and thread
+      affinity. Track memory, process and handle counts during repeated open/
+      close cycles, including shutdown while native callbacks are pending.
+- [ ] Exercise browser/render-process termination and unresponsive cases.
+      Confirm user-visible error and recovery behavior; automatic recovery is
+      not implemented. COM initialization is process-lifetime and currently not
+      balanced with `CoUninitialize`; assess a safe shutdown sequence.
+
+## Navigation, resize and sessions
+
+- [ ] Visit the fixture, follow links, navigate redirects and unreachable hosts,
+      reload, stop, go back/forward/home and open/close/switch multiple tabs.
+      Verify loading state, errors and source/title correspond to the right tab,
+      including overlapping and canceled navigations. Check keyboard focus and
+      visibility on home-to-WebView transitions and high-DPI resizes.
+- [ ] Enable session restoration, open several home and HTTP/S tabs, select a
+      non-first tab, close and restart. Verify URLs and selected tab, including
+      close during initialization, navigation failure, unavailable sites,
+      malformed session JSON, unwritable storage and 50+ tabs. Restored native
+      history stacks, scroll and page state are not currently implemented.
+- [ ] Disable restoration; verify the file is removed, errors are surfaced if
+      deletion fails, and no snapshot silently remains active. Check that
+      sensitive query strings may be persisted unencrypted when enabled.
+
+## Downloads — not integrated yet
+
+- [ ] Use the fixture download link and observe actual WebView2 behavior. Parware
+      has no custom manager, progress, cancel, pause, retry or download history.
+- [ ] Future implementation must use the supported versioned WebView2 download
+      interfaces, retain operations and event tokens for their actual lifetime,
+      handle async deferrals and safe destinations, and revoke handlers on close.
+      Test errors, duplicate paths, permissions, cancellation and shutdown. Do
+      not show a progress UI until actual events and lifecycle have been verified.
+
+## Permissions — not integrated yet
+
+- [ ] Trigger geolocation, camera/microphone and notifications using the fixture.
+      Record WebView2/OS behavior; Parware currently does not intercept or save
+      per-origin decisions. Prompt availability depends on device, OS settings,
+      secure-context rules and runtime version.
+- [ ] Future implementation must test top-level and iframe origins, port and
+      scheme normalization, deferrals, concurrent requests, app closure during a
+      prompt, allow/deny/default behavior, persistence and profile settings.
+      Unsupported categories must remain unexposed; never claim blocking works
+      until verified against real requests.
+
+## Site data — not integrated yet
+
+- [ ] Use `/set-cookie`, then `/check-cookie`, and restart to establish actual
+      WebView2 persistence. Parware's **Clear history** removes its SQLite history
+      only, not WebView2 cookies, cache, or website data. Confirm the interface
+      does not imply otherwise.
+- [ ] Future integration needs SDK/runtime feature detection and asynchronous
+      completion/error handling for the requested WebView2 data kinds. Test
+      cookie, cache and site data separately, time ranges if supported, multiple
+      tabs sharing a profile, open connections, failed clearing and app shutdown.

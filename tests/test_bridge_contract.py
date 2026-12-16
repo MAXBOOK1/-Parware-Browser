@@ -29,15 +29,21 @@ class DLL:
         self.calls = []
         self.pw_initialize = Function(lambda: 0)
         self.pw_create = Function(self.create)
-        self.pw_destroy = Function(lambda handle: self.calls.append(("destroy", handle.value)))
+        self.pw_destroy = Function(self.destroy)
+        self.on_destroy = lambda: None
         self.pw_resize = Function(lambda *args: 0)
         self.pw_navigate = Function(lambda handle, url: self.calls.append(("navigate", url)) or 0)
         self.pw_back = Function(lambda *args: 0)
         self.pw_forward = Function(lambda *args: 0)
         self.pw_reload = Function(lambda *args: 0)
         self.pw_stop = Function(lambda handle: self.calls.append(("stop", handle.value)) or 0)
+    def destroy(self, handle):
+        self.calls.append(("destroy", handle.value))
+        self.callback(None, 4, "late destroy event", -1)
+        self.on_destroy()
     def create(self, hwnd, profile, callback, context, result):
         self.callback = callback
+        callback(None, 1, "", 0)  # Explicit fake reentrant initialization callback.
         ctypes.cast(result, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.c_void_p(123)
         return 0
 
@@ -48,13 +54,16 @@ with tempfile.TemporaryDirectory() as temp:
     with patch.object(bridge.os, "name", "nt"), patch.object(bridge.ctypes, "CDLL", return_value=dll):
         view = bridge.WebViewBridge(1, profile, dll_path)
         observed = []
+        view.ready.connect(lambda: observed.append(("ready",)))
         view.navigation_started.connect(lambda ident: observed.append(("start", ident)))
         view.navigation_completed.connect(lambda ident, ok: observed.append(("done", ident, ok)))
         view.error.connect(lambda text: observed.append(("error", text)))
         dll.callback(None, 6, "42", 0)
         dll.callback(None, 3, "42", 1)
         dll.callback(None, 4, "failure", -1)
-        assert observed == [("start", "42"), ("done", "42", True), ("error", "failure (code 0xFFFFFFFF)")], observed
+        assert observed == [], observed
+        app.processEvents()
+        assert observed == [("ready",), ("start", "42"), ("done", "42", True), ("error", "failure (code 0xFFFFFFFF)")], observed
         view.navigate("https://example.org/")
         view.stop()
         errors = []
@@ -64,11 +73,41 @@ with tempfile.TemporaryDirectory() as temp:
         thread = threading.Thread(target=wrong_thread)
         thread.start(); thread.join()
         assert errors and "GUI thread" in errors[0], errors
+        with patch.object(bridge.log, "exception") as logged:
+            foreign = threading.Thread(target=lambda: dll.callback(None, 4, "wrong thread", -1))
+            foreign.start(); foreign.join()
+            assert logged.call_count == 1
+        app.processEvents()
+        assert len(observed) == 4, observed
+        dll.callback(None, 2, "https://late.example/", 0)
+        dll.on_destroy = view.close  # Test reentrant close while native destroy runs.
         view.close(); view.close()
+        app.processEvents()
+        assert len(observed) == 4, observed
         assert dll.calls == [("navigate", "https://example.org/"), ("stop", 123), ("destroy", 123)], dll.calls
         try: view.reload()
         except bridge.BridgeError: pass
         else: raise AssertionError("closed handle accepted")
+    null_dll = DLL()
+    def no_handle(hwnd, profile, callback, context, result):
+        callback(None, 1, "", 0)
+        return 0
+    null_dll.pw_create = Function(no_handle)
+    with patch.object(bridge.os, "name", "nt"), patch.object(bridge.ctypes, "CDLL", return_value=null_dll):
+        try: bridge.WebViewBridge(1, profile, dll_path)
+        except bridge.BridgeError as exc: assert "no native handle" in str(exc)
+        else: raise AssertionError("success without a native handle was accepted")
+        app.processEvents()
+    failed_dll = DLL()
+    def failed_create(hwnd, profile, callback, context, result):
+        callback(None, 4, "early failure", -1)
+        return -1
+    failed_dll.pw_create = Function(failed_create)
+    with patch.object(bridge.os, "name", "nt"), patch.object(bridge.ctypes, "CDLL", return_value=failed_dll):
+        try: bridge.WebViewBridge(1, profile, dll_path)
+        except bridge.BridgeError as exc: assert "0xFFFFFFFF" in str(exc)
+        else: raise AssertionError("failed create was accepted")
+        app.processEvents()
 '''
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
