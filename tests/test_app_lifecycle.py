@@ -47,6 +47,16 @@ class FakeTimer:
         self.timeout.emit()
 
 
+class FakeThread:
+    level = 0
+    @classmethod
+    def currentThread(cls):
+        return cls
+    @classmethod
+    def loopLevel(cls):
+        return cls.level
+
+
 class FakeApplication:
     current = None
     hook = None
@@ -54,11 +64,14 @@ class FakeApplication:
     def __init__(self, args):
         self.exits = []
         self.executed = False
-        self.__class__.current = self
+        FakeApplication.current = self
 
     @classmethod
     def instance(cls):
         return cls.current
+
+    def thread(self):
+        return FakeThread
 
     def exit(self, code):
         self.exits.append(code)
@@ -73,14 +86,20 @@ class FakeApplication:
 class FakeObject:
     scheduled = []
     suppress_page_destruction = False
+    skip_window_deferred = False
+    synchronously_deleted = []
 
     def __init__(self, parent=None):
         self.parent = parent
         self.destroyed = Signal()
         self.children = []
         self.pending_deletion = False
+        self.valid = True
         if isinstance(parent, FakeObject):
             parent.children.append(self)
+
+    def thread(self):
+        return FakeThread
 
     def deleteLater(self):
         self.pending_deletion = True
@@ -89,6 +108,7 @@ class FakeObject:
     def destroy_tree(self):
         # Models the calls needed by the controller, not actual QObject timing.
         self.destroyed.emit()
+        self.valid = False
         for child in self.children:
             if isinstance(child, FakePage) and FakeObject.suppress_page_destruction:
                 continue
@@ -169,16 +189,22 @@ class AppLifecycleTests(unittest.TestCase):
     def setUp(self):
         FakeApplication.current = None
         FakeApplication.hook = None
+        FakeThread.level = 0
         FakeTimer.instances = []
         FakeWindow.instances = []
         FakeMessageBox.messages = []
         FakeObject.scheduled = []
         FakeObject.suppress_page_destruction = False
+        FakeObject.skip_window_deferred = False
+        FakeObject.synchronously_deleted = []
         core = types.ModuleType("PySide6.QtCore")
         core.QTimer = FakeTimer
+        core.QThread = FakeThread
         core.QEvent = types.SimpleNamespace(Type=types.SimpleNamespace(DeferredDelete=52))
         def send_posted_events(obj, event_type):
             assert event_type == 52 and obj.pending_deletion
+            if isinstance(obj, FakeWindow) and FakeObject.skip_window_deferred:
+                return
             obj.destroy_tree()
         core.QCoreApplication = types.SimpleNamespace(sendPostedEvents=send_posted_events)
         core.QUrl = types.SimpleNamespace(fromLocalFile=lambda path: path)
@@ -191,7 +217,13 @@ class AppLifecycleTests(unittest.TestCase):
         engine = types.ModuleType("PySide6.QtWebEngineCore")
         engine.QWebEnginePage = FakePage
         engine.QWebEngineProfile = FakeProfile
-        modules = {"PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core,
+        shiboken = types.ModuleType("shiboken6")
+        shiboken.isValid = lambda obj: obj.valid
+        def delete(obj):
+            FakeObject.synchronously_deleted.append(type(obj).__name__)
+            obj.destroy_tree()
+        shiboken.delete = delete
+        modules = {"shiboken6": shiboken, "PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core,
                    "PySide6.QtWidgets": widgets, "PySide6.QtWebEngineWidgets": web,
                    "PySide6.QtWebEngineCore": engine}
         self.modules_patch = patch.dict(sys.modules, modules)
@@ -201,6 +233,40 @@ class AppLifecycleTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("parware_app_test", path)
         self.app = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.app)
+
+    def test_existing_ordinary_application_is_rejected_before_window_or_timer(self):
+        FakeApplication([])
+        with self.assertRaisesRegex(RuntimeError, "requires a LifecycleApplication.*incompatible QApplication"):
+            self.app.run()
+        self.assertEqual(FakeWindow.instances, [])
+        self.assertEqual(FakeTimer.instances, [])
+
+    def test_cleanup_rejects_active_event_loop(self):
+        application = self.app.LifecycleApplication([])
+        window = self.app.SmokeWindow()
+        FakeThread.level = 1
+        with self.assertRaisesRegex(RuntimeError, "inactive Qt event loop"):
+            self.app.dispose_window(window)
+        self.assertEqual(FakeObject.scheduled, [])
+
+    def test_cleanup_rejects_active_notify(self):
+        application = self.app.LifecycleApplication([])
+        window = self.app.SmokeWindow()
+        self.app._EVENT_STATE.notify_depth = 1
+        try:
+            with self.assertRaisesRegex(RuntimeError, "no active event delivery"):
+                self.app.dispose_window(window)
+        finally:
+            self.app._EVENT_STATE.notify_depth = 0
+        self.assertEqual(FakeObject.scheduled, [])
+
+    def test_cleanup_rejects_wrong_thread(self):
+        application = self.app.LifecycleApplication([])
+        window = self.app.SmokeWindow()
+        with patch.object(window, "thread", return_value=object()):
+            with self.assertRaisesRegex(RuntimeError, "owning GUI thread"):
+                self.app.dispose_window(window)
+        self.assertEqual(FakeObject.scheduled, [])
 
     def test_loading_starts_single_shot_timer(self):
         def check():
@@ -266,9 +332,17 @@ class AppLifecycleTests(unittest.TestCase):
         self.assertEqual(self.app.run(), 0)
         self.assertEqual(FakeObject.scheduled, ["SmokeWindow", "FakeProfile"])
 
+    def test_failed_deferred_window_deletion_uses_window_fallback(self):
+        FakeObject.skip_window_deferred = True
+        with patch.object(self.app._LOG, "warning") as warning:
+            self.assertEqual(self.app.run(), 0)
+        warning.assert_called()
+        self.assertEqual(FakeObject.synchronously_deleted, ["SmokeWindow"])
+        self.assertEqual(FakeObject.scheduled, ["SmokeWindow", "FakeProfile"])
+
     def test_profile_not_scheduled_if_page_destruction_not_observed(self):
         FakeObject.suppress_page_destruction = True
-        with self.assertRaisesRegex(RuntimeError, "profile retained"):
+        with self.assertRaisesRegex(RuntimeError, "profile not explicitly released"):
             self.app.run()
         self.assertEqual(FakeObject.scheduled, ["SmokeWindow"])
 

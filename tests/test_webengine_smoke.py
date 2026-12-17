@@ -25,9 +25,9 @@ class WebEngineSmokeTests(unittest.TestCase):
     def test_local_fixture_loads_and_renders(self):
         from PySide6.QtCore import QEventLoop, QTimer
         from PySide6.QtWidgets import QApplication
-        from parware.app import SmokeWindow, dispose_window
+        from parware.app import LifecycleApplication, SmokeWindow, dispose_window
 
-        app = QApplication.instance() or QApplication([])
+        app = QApplication.instance() or LifecycleApplication([])
         window = SmokeWindow()
         loop = QEventLoop()
         result = {"loaded": None, "text": None}
@@ -85,8 +85,60 @@ class WebEngineSmokeTests(unittest.TestCase):
         self.assertLess(destroyed.index("page"), destroyed.index("profile"),
                         "Profile was destroyed before its page")
 
+    def test_webengine_cleanup_fallback_when_deferred_window_delete_is_skipped(self):
+        """Exercise the failure fallback with real WebEngine QObject ownership."""
+        from unittest.mock import patch
+        import shiboken6
+        from PySide6.QtCore import QEventLoop, QTimer
+        from PySide6.QtWidgets import QApplication
+        import parware.app as browser
+
+        app = QApplication.instance() or browser.LifecycleApplication([])
+        window = browser.SmokeWindow()
+        view, page, profile = window.view, window.web_page, window.profile
+        destroyed = []
+        for name, obj in (("window", window), ("view", view), ("page", page), ("profile", profile)):
+            obj.destroyed.connect(lambda *args, name=name: destroyed.append(name))
+        loop = QEventLoop()
+        loaded = []
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        def on_loaded(ok):
+            loaded.append(ok)
+            loop.quit()
+        view.loadFinished.connect(on_loaded)
+        try:
+            window.show()
+            window.load_fixture()
+            timer.start(30000)
+            loop.exec()
+            self.assertEqual(loaded, [True], "Local fixture failed or timed out")
+        finally:
+            timer.stop()
+            flush = browser._flush_deferred_deletes
+            calls = []
+            def skip_window_flush(obj):
+                calls.append(obj)
+                if len(calls) > 1:
+                    flush(obj)
+            with patch.object(browser._LOG, "warning") as warning:
+                with patch.object(browser, "_flush_deferred_deletes", side_effect=skip_window_flush):
+                    browser.dispose_window(window)
+        self.assertEqual(len(calls), 2)
+        warning.assert_called()
+        self.assertFalse(any(shiboken6.isValid(obj) for obj in (window, view, page, profile)))
+        self.assertCountEqual(destroyed, ["window", "view", "page", "profile"])
+        self.assertLess(destroyed.index("page"), destroyed.index("profile"))
+
     def test_application_shutdown_releases_webengine_processes(self):
-        """Exercise the real application lifecycle in an isolated Windows process."""
+        self._check_application_shutdown(force_fallback=False)
+
+    def test_fallback_shutdown_releases_webengine_processes(self):
+        self._check_application_shutdown(force_fallback=True)
+
+    def _check_application_shutdown(self, force_fallback):
+        """Exercise actual window and process shutdown in an isolated worker."""
         import time
 
         worker = r'''
@@ -103,8 +155,24 @@ def report_dialog(_parent, title, message):
 
 app.QMessageBox = types.SimpleNamespace(critical=report_dialog)
 worker_failed = False
+force_fallback = sys.argv[2] == "fallback"
+destroyed = []
+flush_calls = []
+if force_fallback:
+    real_flush = app._flush_deferred_deletes
+    def skip_first_flush(obj):
+        flush_calls.append(1)
+        if len(flush_calls) > 1:
+            real_flush(obj)
+    app._flush_deferred_deletes = skip_first_flush
 Original = app.SmokeWindow
 class Window(Original):
+    def __init__(self):
+        super().__init__()
+        for name, obj in (("window", self), ("view", self.view),
+                          ("page", self.web_page), ("profile", self.profile)):
+            obj.destroyed.connect(lambda *args, name=name: destroyed.append(name))
+
     def load_fixture(self):
         def fail_worker(message):
             global worker_failed
@@ -144,10 +212,14 @@ class Window(Original):
         super().load_fixture()
 app.SmokeWindow = Window
 result = app.run()
+print("DESTROYED=" + ",".join(destroyed), flush=True)
+if force_fallback:
+    print("FLUSH_CALLS=" + str(len(flush_calls)), flush=True)
 sys.exit(1 if worker_failed else result)
 '''
         try:
-            completed = subprocess.run([sys.executable, "-c", worker, str(ROOT / "src")],
+            completed = subprocess.run([sys.executable, "-c", worker, str(ROOT / "src"),
+                                        "fallback" if force_fallback else "normal"],
                                        capture_output=True, text=True, timeout=60)
         except subprocess.TimeoutExpired as exc:
             self.fail(f"WebEngine shutdown worker timed out after {exc.timeout}s; "
@@ -156,6 +228,14 @@ sys.exit(1 if worker_failed else result)
         self.assertEqual(completed.returncode, 0, output)
         self.assertNotIn("LOAD_FAILED", output)
         self.assertNotIn("Release of profile requested but WebEnginePage still not deleted", output)
+        destroyed_lines = [line for line in completed.stdout.splitlines() if line.startswith("DESTROYED=")]
+        self.assertEqual(len(destroyed_lines), 1, output)
+        destroyed = destroyed_lines[0].partition("=")[2].split(",")
+        self.assertCountEqual(destroyed, ["window", "view", "page", "profile"], output)
+        self.assertLess(destroyed.index("page"), destroyed.index("profile"), output)
+        if force_fallback:
+            self.assertIn("FLUSH_CALLS=2", completed.stdout, output)
+            self.assertIn("Window deferred deletion did not complete; using synchronous fallback", output)
         lines = [line for line in completed.stdout.splitlines() if line.startswith("WEBENGINE_PIDS=")]
         self.assertEqual(len(lines), 1, output)
         pids = [int(pid) for pid in lines[0].partition("=")[2].split(",") if pid]

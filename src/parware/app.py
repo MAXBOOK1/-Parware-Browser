@@ -1,12 +1,42 @@
 """Minimal local-only WebEngine window, not a browser implementation."""
 
+import logging
 import sys
+import threading
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QTimer, QUrl
+import shiboken6
+
+from PySide6.QtCore import QCoreApplication, QEvent, QThread, QTimer, QUrl
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
+
+_LOG = logging.getLogger(__name__)
+_EVENT_STATE = threading.local()
+
+
+class LifecycleApplication(QApplication):
+    """Track Qt notify calls so cleanup can reject active event delivery."""
+
+    def notify(self, receiver, event):
+        depth = getattr(_EVENT_STATE, "notify_depth", 0)
+        _EVENT_STATE.notify_depth = depth + 1
+        try:
+            return super().notify(receiver, event)
+        finally:
+            _EVENT_STATE.notify_depth = depth
+
+
+def _check_cleanup_context(window):
+    app = QApplication.instance()
+    current = QThread.currentThread()
+    if app is None or current != app.thread() or current != window.thread():
+        raise RuntimeError("WebEngine cleanup must run on the window's owning GUI thread")
+    if not isinstance(app, LifecycleApplication):
+        raise RuntimeError("WebEngine cleanup requires a LifecycleApplication to track event delivery")
+    if current.loopLevel() != 0 or getattr(_EVENT_STATE, "notify_depth", 0) != 0:
+        raise RuntimeError("WebEngine cleanup requires an inactive Qt event loop and no active event delivery")
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "webengine_smoke.html"
 
@@ -30,38 +60,57 @@ class SmokeWindow(QMainWindow):
         self.view.load(QUrl.fromLocalFile(str(self.fixture.resolve())))
 
 
+def _flush_deferred_deletes(obj):
+    QCoreApplication.sendPostedEvents(obj, QEvent.Type.DeferredDelete)
+
+
 def dispose_window(window):
-    """Destroy the window and its children before releasing their profile.
+    """Destroy the window's QObject tree before releasing its profile.
 
-    Run on the GUI thread while QApplication is alive. The page is a child of
-    the view and must be destroyed by Qt's QObject ownership, not directly.
+    Must run on the GUI thread after the event loop returns, or before it starts.
+    If deferred deletion does not run, synchronously destroy the window, never
+    the page directly. The profile is released only after all three wrappers are
+    invalid. An unrecoverable native Qt failure cannot be safely repaired here.
     """
-    profile = window.profile
-    destroyed = {"page": False, "view": False, "window": False, "profile": False}
-
-    def mark(name):
-        def on_destroyed(*_args):
-            destroyed[name] = True
-        return on_destroyed
-
-    window.web_page.destroyed.connect(mark("page"))
-    window.view.destroyed.connect(mark("view"))
-    window.destroyed.connect(mark("window"))
-    profile.destroyed.connect(mark("profile"))
-    window.view.stop()
+    _check_cleanup_context(window)
+    profile, view, page = window.profile, window.view, window.web_page
+    view.stop()
     window.close()
     window.deleteLater()
-    QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
-    if not all(destroyed[name] for name in ("window", "view", "page")):
-        raise RuntimeError("WebEngine window, view, or page was not destroyed; profile retained")
+    try:
+        _flush_deferred_deletes(window)
+    except Exception as exc:
+        _LOG.warning("Deferred window deletion failed: %s; using synchronous fallback", exc)
+
+    if shiboken6.isValid(window):
+        _check_cleanup_context(window)
+        # Safe only here: on the GUI thread, outside a running Qt event callback.
+        # QObject ownership deletes the view and its page as part of the window.
+        _LOG.warning("Window deferred deletion did not complete; using synchronous fallback")
+        shiboken6.delete(window)
+
+    if any(shiboken6.isValid(obj) for obj in (window, view, page)):
+        raise RuntimeError("WebEngine window, view, or page survived cleanup; profile not explicitly released")
+
     profile.deleteLater()
-    QCoreApplication.sendPostedEvents(profile, QEvent.Type.DeferredDelete)
-    if not destroyed["profile"]:
-        raise RuntimeError("WebEngine profile was not destroyed")
+    try:
+        _flush_deferred_deletes(profile)
+    except Exception as exc:
+        _LOG.warning("Deferred profile deletion failed: %s; using synchronous fallback", exc)
+    if shiboken6.isValid(profile):
+        _check_cleanup_context(profile)
+        _LOG.warning("Profile deferred deletion did not complete; using synchronous fallback")
+        shiboken6.delete(profile)
+    if shiboken6.isValid(profile):
+        raise RuntimeError("WebEngine profile survived cleanup")
 
 
 def run() -> int:
-    application = QApplication.instance() or QApplication(sys.argv)
+    application = QApplication.instance()
+    if application is not None and not isinstance(application, LifecycleApplication):
+        raise RuntimeError("Parware requires a LifecycleApplication; an incompatible QApplication already exists")
+    if application is None:
+        application = LifecycleApplication(sys.argv)
     window = SmokeWindow()
     failed = False
     loading = False
