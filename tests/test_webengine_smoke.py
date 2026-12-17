@@ -25,12 +25,17 @@ class WebEngineSmokeTests(unittest.TestCase):
     def test_local_fixture_loads_and_renders(self):
         from PySide6.QtCore import QEventLoop, QTimer
         from PySide6.QtWidgets import QApplication
-        from parware.app import SmokeWindow
+        from parware.app import SmokeWindow, dispose_window
 
         app = QApplication.instance() or QApplication([])
         window = SmokeWindow()
         loop = QEventLoop()
         result = {"loaded": None, "text": None}
+        destroyed = []
+        window.web_page.destroyed.connect(lambda: destroyed.append("page"))
+        window.view.destroyed.connect(lambda: destroyed.append("view"))
+        window.destroyed.connect(lambda: destroyed.append("window"))
+        window.profile.destroyed.connect(lambda: destroyed.append("profile"))
         timer = QTimer()
         timer.setSingleShot(True)
         timer.timeout.connect(loop.quit)
@@ -48,6 +53,9 @@ class WebEngineSmokeTests(unittest.TestCase):
             loop.quit()
 
         try:
+            self.assertIs(window.web_page.parent(), window.view)
+            self.assertIs(window.profile.parent(), app)
+            self.assertIs(window.view.page(), window.web_page)
             window.view.loadFinished.connect(loaded)
             window.show()
             window.load_fixture()
@@ -71,6 +79,100 @@ class WebEngineSmokeTests(unittest.TestCase):
             self.assertTrue(processes.stdout.strip(), "No WebEngine subprocess observed")
         finally:
             timer.stop()
-            window.close()
-            window.deleteLater()
-            app.processEvents()
+            dispose_window(window)
+        self.assertCountEqual(destroyed, ["page", "view", "window", "profile"],
+                              "Expected all WebEngine objects to be destroyed")
+        self.assertLess(destroyed.index("page"), destroyed.index("profile"),
+                        "Profile was destroyed before its page")
+
+    def test_application_shutdown_releases_webengine_processes(self):
+        """Exercise the real application lifecycle in an isolated Windows process."""
+        import time
+
+        worker = r'''
+import os, subprocess, sys, traceback, types
+sys.path.insert(0, sys.argv[1])
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+import parware.app as app
+
+# Replace only this worker's application dialog with a non-modal diagnostic.
+# Qt warnings remain untouched and are captured by the parent process.
+def report_dialog(_parent, title, message):
+    print("APP_ERROR: " + str(title) + ": " + str(message), file=sys.stderr, flush=True)
+
+app.QMessageBox = types.SimpleNamespace(critical=report_dialog)
+worker_failed = False
+Original = app.SmokeWindow
+class Window(Original):
+    def load_fixture(self):
+        def fail_worker(message):
+            global worker_failed
+            worker_failed = True
+            print("WORKER_ERROR: " + message, file=sys.stderr, flush=True)
+            QApplication.instance().exit(1)
+            QTimer.singleShot(0, self.close)
+
+        def loaded(ok):
+            if not ok:
+                print("LOAD_FAILED", flush=True)
+                fail_worker("Local WebEngine page failed to load")
+                return
+            try:
+                command = ("$ErrorActionPreference='Stop'; $p=Get-CimInstance Win32_Process; $ids=@(" + str(os.getpid()) + "); "
+                           "do { $old=$ids.Count; $ids+=@($p | Where-Object { $ids -contains $_.ParentProcessId } | "
+                           "ForEach-Object { $_.ProcessId } | Where-Object { $ids -notcontains $_ }); "
+                           "} while ($ids.Count -gt $old); "
+                           "$p | Where-Object { $ids -contains $_.ProcessId -and "
+                           "$_.Name -eq 'QtWebEngineProcess.exe' } | Select-Object -ExpandProperty ProcessId")
+                result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+                                        capture_output=True, text=True, timeout=15, check=True)
+                print("WEBENGINE_PIDS=" + ",".join(result.stdout.split()), flush=True)
+            except Exception as exc:
+                traceback.print_exc(file=sys.stderr)
+                print("PowerShell stdout: " + repr(getattr(exc, "stdout", None)), file=sys.stderr, flush=True)
+                print("PowerShell stderr: " + repr(getattr(exc, "stderr", None)), file=sys.stderr, flush=True)
+                fail_worker("Could not query WebEngine subprocesses")
+                return
+            QTimer.singleShot(0, self.close)
+
+        def watchdog():
+            fail_worker("Timed out waiting for WebEngine load/shutdown")
+
+        self.view.loadFinished.connect(loaded)
+        QTimer.singleShot(40000, watchdog)
+        super().load_fixture()
+app.SmokeWindow = Window
+result = app.run()
+sys.exit(1 if worker_failed else result)
+'''
+        try:
+            completed = subprocess.run([sys.executable, "-c", worker, str(ROOT / "src")],
+                                       capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as exc:
+            self.fail(f"WebEngine shutdown worker timed out after {exc.timeout}s; "
+                      f"stdout={exc.stdout!r}; stderr={exc.stderr!r}")
+        output = completed.stdout + "\n" + completed.stderr
+        self.assertEqual(completed.returncode, 0, output)
+        self.assertNotIn("LOAD_FAILED", output)
+        self.assertNotIn("Release of profile requested but WebEnginePage still not deleted", output)
+        lines = [line for line in completed.stdout.splitlines() if line.startswith("WEBENGINE_PIDS=")]
+        self.assertEqual(len(lines), 1, output)
+        pids = [int(pid) for pid in lines[0].partition("=")[2].split(",") if pid]
+        self.assertTrue(pids, "No WebEngine subprocess observed: " + output)
+
+        # A WebEngine process can exit shortly after its parent. Wait a bounded
+        # period, and fail rather than silently ignoring a remaining PID.
+        deadline = time.monotonic() + 15
+        remaining = pids
+        while remaining and time.monotonic() < deadline:
+            command = ("$ids=" + ",".join(str(pid) for pid in remaining) + "; "
+                       "Get-Process -Id $ids -ErrorAction SilentlyContinue | "
+                       "Where-Object { $_.ProcessName -eq 'QtWebEngineProcess' } | "
+                       "Select-Object -ExpandProperty Id")
+            result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+                                    capture_output=True, text=True, timeout=10, check=True)
+            remaining = [int(pid) for pid in result.stdout.split()]
+            if remaining:
+                time.sleep(0.2)
+        self.assertEqual(remaining, [], f"WebEngine subprocesses still running: {remaining}")

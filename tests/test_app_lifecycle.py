@@ -70,10 +70,49 @@ class FakeApplication:
         return self.exits[-1] if self.exits else 0
 
 
-class FakeWindow:
+class FakeObject:
+    scheduled = []
+    suppress_page_destruction = False
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        self.destroyed = Signal()
+        self.children = []
+        self.pending_deletion = False
+        if isinstance(parent, FakeObject):
+            parent.children.append(self)
+
+    def deleteLater(self):
+        self.pending_deletion = True
+        FakeObject.scheduled.append(type(self).__name__)
+
+    def destroy_tree(self):
+        # Models the calls needed by the controller, not actual QObject timing.
+        self.destroyed.emit()
+        for child in self.children:
+            if isinstance(child, FakePage) and FakeObject.suppress_page_destruction:
+                continue
+            child.destroy_tree()
+
+
+class FakeProfile(FakeObject):
+    pass
+
+
+class FakePage(FakeObject):
+    def __init__(self, profile, parent):
+        super().__init__(parent)
+        self.profile = profile
+
+    def isLoading(self):
+        return self.parent.loading
+
+
+class FakeWindow(FakeObject):
     instances = []
 
     def __init__(self):
+        super().__init__()
         self.closed = False
         self.__class__.instances.append(self)
 
@@ -93,8 +132,9 @@ class FakeWindow:
         self.closed = True
 
 
-class FakeView:
+class FakeView(FakeObject):
     def __init__(self, parent):
+        super().__init__(parent)
         self.loadStarted = Signal()
         self.loadFinished = Signal()
         self.loading = False
@@ -103,11 +143,14 @@ class FakeView:
         self.loading = True
         self.loadStarted.emit()
 
-    def page(self):
-        return self
+    def setPage(self, page):
+        self.web_page = page
 
-    def isLoading(self):
-        return self.loading
+    def page(self):
+        return self.web_page
+
+    def stop(self):
+        self.loading = False
 
     def finish(self, ok):
         self.loading = False
@@ -129,8 +172,15 @@ class AppLifecycleTests(unittest.TestCase):
         FakeTimer.instances = []
         FakeWindow.instances = []
         FakeMessageBox.messages = []
+        FakeObject.scheduled = []
+        FakeObject.suppress_page_destruction = False
         core = types.ModuleType("PySide6.QtCore")
         core.QTimer = FakeTimer
+        core.QEvent = types.SimpleNamespace(Type=types.SimpleNamespace(DeferredDelete=52))
+        def send_posted_events(obj, event_type):
+            assert event_type == 52 and obj.pending_deletion
+            obj.destroy_tree()
+        core.QCoreApplication = types.SimpleNamespace(sendPostedEvents=send_posted_events)
         core.QUrl = types.SimpleNamespace(fromLocalFile=lambda path: path)
         widgets = types.ModuleType("PySide6.QtWidgets")
         widgets.QApplication = FakeApplication
@@ -138,8 +188,12 @@ class AppLifecycleTests(unittest.TestCase):
         widgets.QMessageBox = FakeMessageBox
         web = types.ModuleType("PySide6.QtWebEngineWidgets")
         web.QWebEngineView = FakeView
+        engine = types.ModuleType("PySide6.QtWebEngineCore")
+        engine.QWebEnginePage = FakePage
+        engine.QWebEngineProfile = FakeProfile
         modules = {"PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core,
-                   "PySide6.QtWidgets": widgets, "PySide6.QtWebEngineWidgets": web}
+                   "PySide6.QtWidgets": widgets, "PySide6.QtWebEngineWidgets": web,
+                   "PySide6.QtWebEngineCore": engine}
         self.modules_patch = patch.dict(sys.modules, modules)
         self.modules_patch.start()
         self.addCleanup(self.modules_patch.stop)
@@ -206,6 +260,17 @@ class AppLifecycleTests(unittest.TestCase):
         self.assertTrue(FakeWindow.instances[0].closed)
         self.assertFalse(FakeApplication.current.executed)
         self.assertFalse(FakeTimer.instances[0].active)
+
+    def test_shutdown_schedules_only_window_then_profile(self):
+        # A stand-in verifies control flow only; real QObject tests are separate.
+        self.assertEqual(self.app.run(), 0)
+        self.assertEqual(FakeObject.scheduled, ["SmokeWindow", "FakeProfile"])
+
+    def test_profile_not_scheduled_if_page_destruction_not_observed(self):
+        FakeObject.suppress_page_destruction = True
+        with self.assertRaisesRegex(RuntimeError, "profile retained"):
+            self.app.run()
+        self.assertEqual(FakeObject.scheduled, ["SmokeWindow"])
 
     def test_failed_load_stops_timer_and_reports_once(self):
         def check():
