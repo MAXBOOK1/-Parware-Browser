@@ -42,7 +42,7 @@ def run() -> int:
     window.load_fixture()
     # A load that never completes must not appear successful.
     def check_timeout():
-        if window.view.isLoading():
+        if window.view.page().isLoading():
             on_load_finished(False)
     QTimer.singleShot(30000, check_timeout)
     result = application.exec()
