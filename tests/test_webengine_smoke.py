@@ -166,13 +166,26 @@ sys.exit(1 if worker_failed else result)
         deadline = time.monotonic() + 15
         remaining = pids
         while remaining and time.monotonic() < deadline:
-            command = ("$ids=" + ",".join(str(pid) for pid in remaining) + "; "
-                       "Get-Process -Id $ids -ErrorAction SilentlyContinue | "
-                       "Where-Object { $_.ProcessName -eq 'QtWebEngineProcess' } | "
-                       "Select-Object -ExpandProperty Id")
-            result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
-                                    capture_output=True, text=True, timeout=10, check=True)
-            remaining = [int(pid) for pid in result.stdout.split()]
+            pid_filter = " OR ".join(f"ProcessId = {pid}" for pid in remaining)
+            command = ("$ErrorActionPreference='Stop'; try { "
+                       f"$processes = @(Get-CimInstance -ClassName Win32_Process -Filter '{pid_filter}' -ErrorAction Stop); "
+                       "$processes | Where-Object { $_.Name -eq 'QtWebEngineProcess.exe' } | "
+                       "ForEach-Object { $_.ProcessId }; exit 0 "
+                       "} catch { [Console]::Error.WriteLine($_.Exception.ToString()); exit 1 }")
+            try:
+                result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+                                        capture_output=True, text=True,
+                                        timeout=min(10, max(0.001, deadline - time.monotonic())))
+            except subprocess.TimeoutExpired as exc:
+                self.fail(f"WebEngine process query timed out; stdout={exc.stdout!r}; stderr={exc.stderr!r}")
+            if result.returncode != 0:
+                self.fail(f"WebEngine process query failed (exit {result.returncode}); "
+                          f"stdout={result.stdout!r}; stderr={result.stderr!r}")
+            try:
+                remaining = [int(pid) for pid in result.stdout.split()]
+            except ValueError:
+                self.fail(f"WebEngine process query returned invalid PIDs: {result.stdout!r}; "
+                          f"stderr={result.stderr!r}")
             if remaining:
-                time.sleep(0.2)
+                time.sleep(min(0.2, max(0, deadline - time.monotonic())))
         self.assertEqual(remaining, [], f"WebEngine subprocesses still running: {remaining}")
