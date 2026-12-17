@@ -1,18 +1,24 @@
 # Phase 1 compatibility report
 
-Status: **Windows 11: user-reported 16 passed, 0 failed on the reviewed
-revision. Windows 10: untested.** The new cleanup fallback and its additional
-regression tests postdate that Windows 11 run and still require Windows testing.
+Status: **Windows 11: user-reported 24 passed, 0 failed, 0 errors on the
+tested revision. Windows 10: untested.**
 This is a local compatibility probe, not a released browser or security
 certification. No browser tabs, privacy mode, Shields, settings, or online
 browsing are provided.
 
 ## User-reported Windows 11 results
 
-- Reviewed/tested revision: `6535bb358c9dd917e36389da4802f64ae844249f` (the
-  latest reported passing run was not independently reproduced by this agent).
-- Full suite: **16 passed, 0 failed**, as reported by the user. Windows 11 build
-  number, test log, and current-run diagnostics were not supplied.
+- Tested revision: `3eb7fef3602bbaa8291b9ae00231f405f7fd84d2`. The user
+  reports testing the exact Phase 1 ZIP subsequently committed as this revision;
+  this agent did not independently perform the Windows run.
+- Full suite: **24 passed, 0 failures, 0 errors**, as reported by the user.
+  Diagnostics reported an empty `errors` array. The raw text test log was not
+  archived; the Windows 11 build number and complete current-run diagnostics
+  were not supplied.
+- The successful suite included the WebEngine fallback shutdown test and the
+  QApplication initialization regression test. The fallback test checks the
+  observed window, view, page, and profile destruction, worker exit, absence of
+  the specific profile/page warning, and termination of recorded WebEngine PIDs.
 - In the earlier reported Windows 11 test environment: CPython 3.13.14 x64,
   PySide6 6.12.1, Qt WebEngine 6.140.0, and Chromium 140.0.7339.264. The Qt
   runtime check in the suite expects Qt 6.12.1; the exact runtime diagnostics
@@ -21,8 +27,8 @@ browsing are provided.
 - The earlier 13-test run loaded the local fixture and checked DOM, resources,
   and subprocesses, but emitted a profile/page shutdown warning. An intermediate
   16-test run reported 15 passes and a polling error, with the worker loading
-  successfully and the warning absent. The latest user report states all 16 passed;
-  its raw output has not been provided to this agent.
+  successfully and the warning absent. A subsequent 16-test run was reported as
+  passing before the latest 24-test verification.
 - Windows 10 remains a target, not a verified platform. Until its testing is
   complete, supporting it is a compatibility commitment without test evidence;
   no Windows 10 support is being removed by this change.
@@ -51,7 +57,7 @@ were verified by pip's hash-checking mode in this Linux environment. The lock is
 for runtime only; `pyproject.toml` build-system dependencies are not locked and
 building a wheel is outside this phase. Tests use Python's standard `unittest`.
 
-## Windows execution instructions (not yet run for the latest fallback)
+## Windows execution instructions
 
 From a clean checkout and an interactive Windows x64 desktop, with standard
 CPython 3.13 x64 installed:
@@ -118,16 +124,17 @@ bypass is permitted.
 - Static ZIP inspection found `PySide6/QtWebEngineProcess.exe`, the main and
   100%/200% WebEngine resource packs, WebEngine locale files in the Windows
   WebEngine wheel, and `PySide6/resources/icudtl.dat` in the Essentials wheel.
-  Their successful runtime discovery and subprocess launch are unverified.
+  This static inspection alone does not verify runtime discovery or launch;
+  the user-reported Windows 11 suite includes runtime resource and subprocess tests.
 - Attempt to obtain a separate CPython 3.13 Linux runtime from a GitHub release
   failed because the release-assets host could not be reached. No sandbox
   disabling was attempted.
 
 ## Outstanding acceptance gates
 
-1. Run the newest suite and fallback test on Windows 11 and independently on
-   Windows 10 x64, including 1809 if available. Confirm ownership destruction,
-   no shutdown warning, and subprocess exit.
+1. Run the suite and fallback test independently on Windows 10 x64, including
+   1809 if available. Confirm ownership destruction, no shutdown warning, and
+   subprocess exit.
 2. Capture actual runtime Qt WebEngine and Chromium versions, running subprocess,
    resource locations, and screenshots on each test environment.
 3. Investigate any missing runtime prerequisites and report failures rather than
@@ -145,10 +152,10 @@ safe native teardown in an unrecoverable Qt failure, a damaged/reparented QObjec
 tree, interpreter shutdown, a process crash, or forced termination. If a child
 survives, the code raises without explicitly deleting the profile; Qt or Python
 may still destroy application-owned objects when the process subsequently exits.
-The actual WebEngine fallback and native failure paths are not yet verified on
-Windows. A native failure in which Qt does not destroy an owned child is not
-safely reproducible as an automated integration test; the stand-in test only
-exercises the guard logic.
+The user reports a successful Windows 11 WebEngine fallback shutdown test;
+Windows 10 remains untested. A native failure in which Qt does not destroy an
+owned child is not safely reproducible as an automated integration test; the
+stand-in test only exercises the guard logic.
 
-The Windows 11 report is limited to the user-reported environment and earlier
+The Windows 11 report is limited to the user-reported environment and tested
 revision. No Windows 10 or general security verification is claimed.
