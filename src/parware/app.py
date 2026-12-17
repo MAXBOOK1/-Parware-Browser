@@ -29,21 +29,52 @@ def run() -> int:
     application = QApplication.instance() or QApplication(sys.argv)
     window = SmokeWindow()
     failed = False
+    loading = False
+    timer = QTimer(window)
+    timer.setSingleShot(True)
+
+    def report_failure(title, message):
+        nonlocal failed
+        if failed:
+            return
+        failed = True
+        timer.stop()
+        QMessageBox.critical(window, title, message)
+        application.exit(1)
+
+    def on_load_started():
+        nonlocal loading
+        if not failed:
+            loading = True
+            timer.start(30000)
 
     def on_load_finished(ok):
-        nonlocal failed
+        nonlocal loading
+        loading = False
+        timer.stop()
         if not ok:
-            failed = True
-            QMessageBox.critical(window, "Load failed", "The local WebEngine test page could not be loaded.")
-            application.exit(1)
+            report_failure("Load failed", "The local WebEngine test page could not be loaded.")
 
+    def on_timeout():
+        nonlocal loading
+        if loading and not failed and window.view.page().isLoading():
+            loading = False
+            report_failure("Load timed out", "The local WebEngine test page did not finish loading.")
+
+    timer.timeout.connect(on_timeout)
+    window.view.loadStarted.connect(on_load_started)
     window.view.loadFinished.connect(on_load_finished)
     window.show()
-    window.load_fixture()
-    # A load that never completes must not appear successful.
-    def check_timeout():
-        if window.view.page().isLoading():
-            on_load_finished(False)
-    QTimer.singleShot(30000, check_timeout)
+    try:
+        window.load_fixture()
+    except FileNotFoundError as exc:
+        report_failure("Local test page missing", str(exc))
+        window.close()
+        return 1
+
+    if failed:
+        window.close()
+        return 1
     result = application.exec()
+    timer.stop()
     return 1 if failed else result

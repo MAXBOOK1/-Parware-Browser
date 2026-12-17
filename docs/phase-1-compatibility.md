@@ -60,12 +60,22 @@ bypass is permitted.
 
 - System: Linux x86-64, CPython 3.11.2; no interactive display and no Windows
   environment. This is **not the target platform or interpreter**.
-- `unittest` reported two failures because the platform and interpreter do not
-  meet the target requirements. Two Windows desktop tests were skipped. These
-  outcomes do not establish whether the application works on Windows.
+- Command: `PYTHONPATH=src:/tmp/parware-phase1/deps PYTHONDONTWRITEBYTECODE=1
+  python -m unittest discover -s tests -v`. Result: 13 tests, 8 passed,
+  2 failed, 1 error, 2 skipped; exit code 1. The two failures are the target
+  interpreter and platform checks (Python 3.11 on Linux, not 3.13 on Windows).
+  Both Windows desktop tests were skipped. The error is the WebEngine import
+  failure described below. These outcomes do not verify Windows behavior.
+- Six lifecycle regression tests passed using Qt stand-ins: timer start,
+  cancellation on success, timeout handling and deduplication, checking page
+  loading, missing fixture, and failed-load cleanup. These are isolated logic
+  checks, not real Qt or Windows integration tests. No code failure was observed
+  in those tests; real GUI behavior remains unverified.
 - A temporary Linux installation of the six requested-version packages passed
   the package-version and Qt-version checks and reported Qt runtime `6.12.1`.
   These are Linux observations, not Windows compatibility results.
+- The diagnostics command and application launch each exited 1 due to the
+  WebEngine import error. Syntax parsing succeeded for all 7 Python files.
 
 ### Application execution failure in this environment
 
