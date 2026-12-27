@@ -1,539 +1,517 @@
+<div align="center">
+
 # 🛡️ Parware Browser
-### Privacy. Freedom. Control.
 
-**A Windows desktop web browser focused on simplicity, performance, and browsing control.**
+### ✨ Privacy. Freedom. Control. ✨
 
-Welcome to **Parware Browser**, a desktop web browser designed to provide a straightforward browsing experience with built-in advertising protection, configurable filtering options, and a clean interface.
+**🌐 A fast, beautiful, fully customizable Windows browser — with its own search engine, built-in ad & tracker blocking, and full live-stream support. 🎬**
 
-Parware Browser is built with Python, PySide6, and Qt WebEngine. It combines the flexibility of modern web technologies with a desktop application experience designed for Windows users.
+[![Latest Release](https://img.shields.io/github/v/release/MAXBOOK1/-Parware-Browser?label=🚀%20Latest%20Release&color=7c5cff)](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest)
+[![Platform](https://img.shields.io/badge/💻%20Platform-Windows%2064--bit-00d4ff)](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/MAXBOOK1/-Parware-Browser/total?label=📥%20Downloads&color=ff5ca8)](https://github.com/MAXBOOK1/-Parware-Browser/releases)
+[![Version](https://img.shields.io/badge/📌%20Version-1.7.0-7c5cff)](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest)
 
-Version **0.12.0** marks the first public release of Parware Browser. This release represents the beginning of the project and establishes its initial foundation for future development, improvements, and new features.
+### 👉 [📥 Download Parware-Setup-1.7.0.exe](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest) 👈
 
-Our vision is simple:
-
-**Make browsing more comfortable, more controlled, and less cluttered.**
+</div>
 
 ---
 
 # 📌 Table of Contents
 
-- [Introduction](#-introduction)
-- [What Is Parware Browser?](#-what-is-parware-browser)
-- [Our Vision](#-our-vision)
-- [Core Features](#-core-features)
-- [Built-in Ad Blocking](#-built-in-ad-blocking)
-- [Filtering Modes](#-filtering-modes)
-- [Performance and Optimization](#-performance-and-optimization)
-- [User Experience](#-user-experience)
-- [Technology Stack](#-technology-stack)
-- [System Requirements](#-system-requirements)
-- [Installation Guide](#-installation-guide)
-- [Release Information](#-release-information)
-- [Advantages](#-advantages)
-- [Known Limitations](#-known-limitations)
-- [Privacy and Security](#-privacy-and-security)
-- [Future Development](#-future-development)
-- [Feedback and Bug Reports](#-feedback-and-bug-reports)
-- [Project Status](#-project-status)
-- [Final Words](#-final-words)
+- [📥 Download & Installation](#-download--installation)
+- [🌐 Introduction](#-introduction)
+- [🛡️ What Is Parware Browser?](#️-what-is-parware-browser)
+- [🎯 Our Vision](#-our-vision)
+- [✨ What's New in 1.7.0](#-whats-new-in-170)
+- [🔎 Parware Search — Our Own Search Engine](#-parware-search--our-own-search-engine)
+- [🎬 Live Streaming & Video](#-live-streaming--video)
+- [📌 Bookmarks Bar](#-bookmarks-bar)
+- [🎨 Full Customization](#-full-customization)
+- [🧹 Clean Interface](#-clean-interface)
+- [🛡️ Privacy & Ad Blocking](#️-privacy--ad-blocking)
+- [🗂️ Tabs & Everyday Tools](#️-tabs--everyday-tools)
+- [⌨️ Keyboard Shortcuts](#️-keyboard-shortcuts)
+- [🚀 Performance](#-performance)
+- [🧰 Technology Stack](#-technology-stack)
+- [💻 System Requirements](#-system-requirements)
+- [📦 Release Information](#-release-information)
+- [🛠️ Future Development](#️-future-development)
+- [🐛 Feedback and Bug Reports](#-feedback-and-bug-reports)
+- [❤️ Final Words](#️-final-words)
+
+---
+
+# 📥 Download & Installation
+
+## 🎉 Latest Version: **1.7.0** — The Complete Parware Experience
+
+Version **1.7.0** is the first **complete, integrated release** of Parware Browser. Everything we built — our own search engine, live streaming, full customization, privacy protection, and a clean interface — now comes together in **one single package**. 📦✨
+
+### 🪟 Installing on Windows
+
+1. 📥 Download **`Parware-Setup-1.7.0.exe`** from the [latest release](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest).
+2. 🖱️ Run the installer.
+3. 🧙 Follow the installation wizard — available in **Arabic 🇸🇦 and English 🇬🇧**.
+4. ✅ Choose whether to add a desktop shortcut.
+5. 🚀 Launch Parware from your desktop or Start menu.
+6. 🎊 Enjoy browsing — your way!
+
+> ⚠️ **Note:** Windows may show a SmartScreen notice because the installer is not code-signed yet. This is normal for independent projects. Click **More info → Run anyway** to continue.
+
+> 💡 **First launch:** Parware automatically prepares its WebView2 components on first run. This takes only a few seconds and happens once.
 
 ---
 
 # 🌐 Introduction
 
-The modern web is full of content, services, advertisements, scripts, and background requests.
+The modern web is amazing — and also **loud**. 🔊
 
-While these technologies make websites more interactive, they can also create a less comfortable browsing experience.
+Every page you open wants your attention: advertisements 🪧, trackers 🕵️, popups 💥, autoplay videos 📺, cookie walls 🍪, and preset content you never asked for.
 
-Parware Browser was created with the idea of providing a simpler desktop browsing environment while offering additional control over certain unwanted web requests.
+**Parware Browser** was created with a simple idea:
 
-Rather than attempting to become an overly complicated application, Parware focuses on a few important principles:
+> 💭 *What if your browser was fast, beautiful, private, and truly yours?*
 
-- Simplicity.
-- Performance.
-- Built-in filtering.
-- Practical functionality.
-- A clean browsing experience.
-- Continuous improvement.
+Parware is a **Windows desktop browser** built from the ground up with three principles in mind:
 
-Parware Browser is an independent software project. Its first public release is an early step toward building a more complete desktop browser.
+- 🛡️ **Privacy** — block ads and trackers, search without being tracked.
+- 🕊️ **Freedom** — no preset sites, no forced content, no clutter.
+- 🎛️ **Control** — customize everything: colors, themes, animations, engines, and search.
+
+From its very first public release (**0.12.0** 🌱), through **0.14.0** with the Privacy Dashboard and Download Manager 2.0 📊, Parware has grown step by step. Now, **1.7.0** brings it all together into one complete, polished browser. 🏆
+
+---
 
 # 🛡️ What Is Parware Browser?
 
-Parware Browser is a Windows desktop web browser developed using Python and the Qt framework.
+Parware Browser is an **independent Windows desktop web browser** developed with Python 🐍 and the Qt framework, powered by modern Chromium technology ⚙️.
 
-Its browsing engine is powered by Qt WebEngine, which is based on Chromium technology.
+It combines everything you expect from a modern browser — and more:
 
-The application integrates several components into one desktop experience:
+| 🧩 Component | 📝 Description |
+| --- | --- |
+| 🌐 Web engine | WebView2 (Edge/Chromium) by default, Qt WebEngine as fallback |
+| 🔎 Search engine | **Parware Search** — our own built-in search |
+| 🛡️ Ad & tracker blocking | Built-in, always on, with a per-site shield counter |
+| 🎨 Customization | 8 themes, light/dark modes, custom colors, animations |
+| 📌 Bookmarks bar | Save pages with ⭐ and open them in one click |
+| 🎬 Media support | Live streams, H.264/AAC video, picture-in-picture |
+| 📥 Downloads | Built-in download manager with progress |
+| 🌍 Languages | Arabic (RTL) 🇸🇦 and English 🇬🇧 |
 
-- A graphical browser interface.
-- Web content rendering.
-- Built-in advertising-domain filtering.
-- Configurable filtering modes.
-- Application version information.
-- A Windows installation package.
+Parware is **not** trying to be a copy of Chrome, Edge, or Brave. It is its own browser, with its own identity, its own search, and its own philosophy. 💜
 
-The main objective is to provide users with a browser that is easy to install, straightforward to use, and equipped with useful built-in filtering functionality.
-
-Parware Browser is not intended to replace every browser or provide every advanced feature available in established commercial browsers.
-
-Instead, it is an independently developed project that will continue evolving through future releases.
+---
 
 # 🎯 Our Vision
 
-We believe that a browser should make accessing the web straightforward.
+We believe a browser should serve **you** — not advertisers, not trackers, not anyone else. 🙌
 
-A browser should not need an unnecessarily complicated interface to provide useful functionality.
+### 1. 🛡️ Privacy
 
-Parware Browser follows three main principles:
+Your browsing stays yours.
 
-### 1. Privacy
+- 🚫 Ads and trackers are blocked before they load.
+- 🔎 Parware Search does not track you and shows no ads.
+- 🕶️ Private windows keep your session separate.
+- 🔒 HTTPS upgrade and Do Not Track are built in.
 
-Give users more control over certain advertising-related requests and unwanted web content.
+### 2. 🕊️ Freedom
 
-### 2. Freedom
+Your start page starts **clean** — no preset sites, no sponsored tiles, no content pushed at you. What appears in your browser is what **you** put there. 🌱
 
-Provide a straightforward browsing experience without requiring users to configure numerous complicated settings before getting started.
+### 3. 🎛️ Control
 
-### 3. Control
+Themes 🎨, colors 🌈, animations 🎞️, tab width 📏, interface density, search engine 🔎, browsing engine ⚙️ — you decide how your browser looks and behaves. Every change applies **instantly**. ⚡
 
-Offer configurable filtering behavior so users can choose between a performance-focused mode and a more extensive filtering mode.
+These three principles are our official slogan:
 
-These principles are represented in our official slogan:
-
-**Privacy. Freedom. Control.**
-
----
-
-# ✨ Core Features
-
-## 1. Built-in Advertising Protection
-
-Parware Browser includes an integrated filtering system designed to block supported advertising-related domains and requests.
-
-The system uses built-in blocking rules to prevent selected requests from reaching supported advertising domains.
-
-The browser also includes additional filtering for certain YouTube advertising-related domains and paths.
-
-The purpose of this feature is to reduce some unwanted advertising activity while browsing.
-
-Please note that advertising systems change frequently, and no filtering system can guarantee that every advertisement will be blocked.
-
-## 2. Fast Filtering Mode
-
-Fast is the default filtering mode in Parware Browser.
-
-It is designed to prioritize a more performance-focused browsing experience.
-
-Fast mode:
-
-- Uses integrated domain-blocking rules.
-- Retains the built-in blocking functionality.
-- Avoids intensive EasyList and EasyPrivacy checks on every request.
-- Reduces some filtering-related processing overhead.
-- Provides a lighter filtering configuration.
-
-Fast mode is intended for users who prefer a balance between browsing performance and built-in advertising protection.
-
-## 3. Full Filtering Mode
-
-Parware Browser also provides a Full filtering mode.
-
-Unlike Fast mode, Full mode performs additional filtering checks using EasyList and EasyPrivacy rules.
-
-This mode is intended for users who prefer more extensive filtering, even if it introduces additional processing overhead.
-
-The availability and effectiveness of individual rules may depend on the website and the filtering lists being used.
-
-## 4. Windows Desktop Experience
-
-Parware Browser is packaged as a Windows desktop application.
-
-The distribution package includes the required application runtime components.
-
-Users do not need to install Python separately to run the packaged application.
-
-## 5. Application Information
-
-The browser includes an About section that provides information about the application and its underlying technologies.
-
-This includes:
-
-- Browser version.
-- Qt version.
-- Chromium version.
-
-These details help users identify the software version they are running.
+## ✨ **Privacy. Freedom. Control.** ✨
 
 ---
 
-# 🛑 Built-in Ad Blocking
+# ✨ What's New in 1.7.0
 
-Advertising protection is one of the important components of Parware Browser.
+Version **1.7.0** is a milestone release. 🏁 Here is everything that arrived:
 
-The integrated filtering system is designed to reduce selected advertising-related requests.
+## 🔎 Parware Search
 
-### How does it work?
+Our own search engine is here — and it is now the **default**. 🎉
 
-When a website attempts to load a resource, the browser's filtering system can evaluate supported requests against its blocking rules.
+## 🎬 Live Streaming That Actually Works
 
-If a request matches a blocking rule, the browser can prevent that request from proceeding.
+YouTube live 🔴, TikTok 🎵, and H.264 video now play smoothly with the new WebView2 engine.
 
-This can help reduce some unwanted advertising-related network activity.
+## 📌 Bookmarks Bar
 
-### Filtering capabilities
+A proper bookmarks bar under the address bar, with favicons and one-click saving. ⭐
 
-The current release includes:
+## 🎨 Instant Customization
 
-- Integrated domain-blocking rules.
-- Additional YouTube advertising-related domain filtering.
-- Filtering behavior controlled by the selected mode.
-- A performance-focused default configuration.
+Themes, colors, light/dark mode — applied the moment you click. No restart. ⚡
 
-### Important information
+## 🧹 Cleaner Than Ever
 
-Parware Browser does not guarantee complete advertisement removal.
+Emoji toolbar 😀, no preset sites 🚫, clean address bar ✨.
 
-Some advertisements may still appear because of:
+## 🛡️ Stronger Privacy
 
-- Changes to advertising networks.
-- New or unknown advertising domains.
-- First-party advertising systems.
-- Website-specific advertising implementations.
-- Filtering rules that do not cover a particular request.
+Per-site shield counter, HTTPS upgrade, private windows, and remembered permissions. 🔐
 
-Advertising protection will remain an area of potential improvement in future releases.
+👇 Read the full details below!
 
 ---
 
-# ⚙️ Filtering Modes
+# 🔎 Parware Search — Our Own Search Engine
 
-Parware Browser currently provides two filtering modes.
+Most browsers send your searches to someone else's engine. Parware built its own. 💪
 
-| Feature | Fast | Full |
-|---|---|---|
-| Default mode | Yes | No |
-| Built-in domain blocking | Yes | Yes |
-| Additional filtering checks | Reduced | More extensive |
-| EasyList checks | Skipped in the main request filtering path | Enabled |
-| EasyPrivacy checks | Skipped in the main request filtering path | Enabled |
-| Performance priority | Higher | More filtering-focused |
+## 🌟 How It Works
 
-### Fast Mode
+1. ✍️ You type your search in the address bar or on the start page.
+2. 📡 Parware Search asks **multiple sources** in parallel.
+3. 🧹 Duplicate results are removed.
+4. 🏆 Results are **re-ranked locally** on your device — results that several sources agree on rise to the top.
+5. 🎨 You see a clean, beautiful results page in your Parware theme.
 
-Fast mode is the default configuration.
+## 📂 Search Categories
 
-It is designed to minimize the overhead associated with more extensive filtering checks while retaining the integrated domain-blocking rules.
+| 🏷️ Category | 📝 What You Get |
+| --- | --- |
+| 🌐 All | Web results with instant answers and knowledge cards |
+| 🖼️ Images | Image results in a clean grid |
+| 📰 News | The latest news about your topic |
+| 🎬 Videos | Video results |
+| 🗺️ Maps | Jump straight to maps for places |
 
-### Full Mode
+## ⚡ Instant Answers
 
-Full mode enables additional EasyList and EasyPrivacy filtering checks.
+Parware Search answers many questions **right on the results page**:
 
-It is intended for users who want more extensive filtering behavior.
+- 🧮 **Calculator** — try `15% of 200` or `15% من 200`
+- 📐 **Unit converter** — try `100 km to mi`
+- 📚 **Knowledge cards** — Wikipedia summaries with images, in Arabic and English
+- ⭐ **Your own pages first** — matching bookmarks and history appear at the top
 
-The best mode depends on the user's preferences, browsing habits, and system performance.
+## 💥 Bang Shortcuts
+
+Type a bang before your search to jump straight to a site:
+
+| 💥 Bang | 🎯 Destination |
+| --- | --- |
+| `!yt` | 🎬 YouTube |
+| `!gh` | 🐙 GitHub |
+| `!w` | 📚 Wikipedia |
+| `!maps` | 🗺️ Google Maps |
+| `!tt` | 🎵 TikTok |
+| `!x` | 𝕏 X |
+| `!g` | 🔍 Google |
+| `!b` | 🦁 Brave |
+
+## 🔐 Private by Design
+
+- 🚫 No tracking of your searches
+- 🚫 No advertisements in results
+- 🏠 Ranking happens **locally** on your device
+- 🎛️ Prefer another engine? Brave, Google, Bing, and DuckDuckGo are one click away in Settings
 
 ---
 
-# 🚀 Performance and Optimization
+# 🎬 Live Streaming & Video
 
-Performance is an important consideration in Parware Browser.
+Video is where many independent browsers fail. Parware **1.7.0** fixed that. ✅
 
-A desktop browser should provide a comfortable experience when opening websites, navigating between pages, and loading web content.
+## ⚙️ The WebView2 Engine
 
-The Fast filtering mode was introduced to reduce the processing overhead associated with extensive filtering checks.
+Parware now uses **Microsoft WebView2** — the same Chromium engine as Microsoft Edge — as its default engine on Windows. 🪟
 
-The application is built on Qt WebEngine, allowing it to use Chromium-based web rendering technology.
+That means:
 
-### Performance goals
+- 🔴 **YouTube live streams** play smoothly
+- 🎵 **TikTok** videos work
+- 🎞️ **H.264 and AAC** codecs are fully supported
+- 📺 High-quality video without the "your browser can't play this video" error
+- 🖥️ Fullscreen, picture-in-picture, and WebRTC/screen sharing support
 
-Future optimization work may focus on:
+## 🔄 Two Engines, Your Choice
 
-- Reducing unnecessary processing.
-- Improving startup behavior.
-- Improving browsing responsiveness.
-- Optimizing resource usage.
-- Improving stability.
-- Refining filtering performance.
+| ⚙️ Engine | 📝 Best For |
+| --- | --- |
+| 🌐 WebView2 (default) | Live streams, video, maximum compatibility |
+| 🧩 Qt WebEngine | Fallback engine, selectable in Settings |
 
-Actual performance depends on the computer's hardware, operating system, website complexity, and network conditions.
-
-No specific performance improvement is guaranteed across all systems.
+Switch anytime in **Settings → Engine**. 🎛️
 
 ---
 
-# 🎨 User Experience
+# 📌 Bookmarks Bar
 
-Parware Browser aims to provide a straightforward desktop experience.
+Your favorite pages, always one click away. 👆
 
-The project prioritizes practical functionality over unnecessary interface complexity.
+- 📍 A clean bookmarks bar sits right under the address bar
+- 🖼️ Each bookmark shows the site's **favicon** and name
+- ⭐ Save any page with the **star** in the address bar
+- ➕ Or use the **"Save this page"** button in the bar itself
+- 🖱️ **Right-click** a bookmark to open it in a new tab or remove it
+- 👁️ Show or hide the bar anytime in Settings
 
-The application is designed around:
+And because Parware respects your freedom: the bar starts **empty**. No preset sites. Only yours. 🌱
 
-- A desktop graphical interface.
-- Web content displayed through Qt WebEngine.
-- Built-in filtering functionality.
-- Accessible application information.
-- A Windows installation experience.
+---
 
-Future releases may introduce additional customization and interface improvements.
+# 🎨 Full Customization
+
+Parware is probably the most customizable browser you have ever used. 🌈
+
+## 🎭 8 Beautiful Themes
+
+| 🎨 Theme | 🌈 Mood |
+| --- | --- |
+| 🌌 Aurora | Purple-blue aurora glow |
+| 🌙 Midnight | Deep dark elegance |
+| 🌊 Ocean | Calm blue waves |
+| 🌅 Sunset | Warm orange-pink skies |
+| 🌲 Forest | Fresh green nature |
+| 🌹 Rose | Soft pink romance |
+| ⚪ Mono Light | Clean minimal white |
+| 🏖️ Sand Light | Warm sandy light |
+
+## 🌗 Light & Dark Modes
+
+Every theme works in **both** light and dark mode. Switch with one click — the whole browser, including internal pages, follows instantly. ☀️🌙
+
+## 🎛️ Fine Controls
+
+- 🌈 **Custom accent color** — pick any color you love
+- 🔲 **Corner radius** — sharp or fully rounded, your call
+- 📏 **Interface density** — compact or comfortable
+- 📐 **Tab width** — narrow or wide
+- 🎞️ **Animations** — tune the speed or turn them off
+- 🌍 **Language** — Arabic (RTL) 🇸🇦 or English 🇬🇧
+- 🏠 **Start page style** — animated aurora with clock and greeting, or minimal
+
+## ⚡ Instant Everything
+
+Change a color and watch the browser repaint **immediately** — toolbar, tabs, start page, settings, search page. No restart, no waiting. ✨
+
+---
+
+# 🧹 Clean Interface
+
+Designed to be beautiful, logical, and calm. 🧘
+
+- 😀 **Emoji toolbar icons** — friendly and instantly recognizable
+- ➕ **New-tab button** right beside your tabs
+- ☰ A proper three-line menu
+- 🏠 **Clean start page** — Parware logo, clock 🕐, greeting 👋, search box 🔎, and only **your** saved pages
+- 🚫 **No preset sites** — no YouTube, no X, no sponsored tiles waiting for you
+- ✨ **Clean address bar** — internal pages show no links, just a helpful placeholder
+- 🔒 Security indicator, shield counter 🛡️, downloads 📥, and star ⭐ always within reach
+
+---
+
+# 🛡️ Privacy & Ad Blocking
+
+Privacy is not a feature in Parware. It is the foundation. 🏛️
+
+## 🚫 Built-in Ad & Tracker Blocking
+
+- 🛑 Ad and tracker requests are **blocked before they load**
+- 🧹 Cosmetic filtering cleans up leftover empty ad slots
+- 🛡️ A **shield counter** shows how many requests were blocked on each site
+- ✅ Per-site allowlist for websites you want to support
+
+## 🔐 Security Features
+
+| 🔒 Feature | 📝 Description |
+| --- | --- |
+| ⬆️ HTTPS upgrade | Automatically upgrades insecure connections |
+| 🙈 Do Not Track | Tells websites not to track you |
+| 🕶️ Private windows | Browse without saving history |
+| 💥 Popup blocking | Stops unwanted popup windows |
+| ⚠️ Certificate warnings | Clear warnings for unsafe certificates |
+| 🎥 Permission prompts | Camera, microphone, and location ask first — and your choice is remembered |
+| 🔑 HTTP authentication | Secure sign-in prompts for protected sites |
+
+> 💡 No blocker can catch 100% of ads forever — ad networks change constantly. Parware keeps improving its filtering with every release. 📈
+
+---
+
+# 🗂️ Tabs & Everyday Tools
+
+Everything you need for daily browsing, built in. 🧰
+
+## 🗂️ Tabs
+
+- 📌 Pin important tabs
+- 🔇 Mute noisy tabs
+- 📄 Duplicate tabs
+- ↩️ Reopen closed tabs
+- 💤 Idle tabs hibernate to save memory
+- 💾 Session restore — pick up where you left off
+- 🖱️ Rich right-click tab menus
+
+## 📥 Downloads
+
+- 📊 Download manager with live progress
+- 📂 Open file or open its folder in one click
+- 🧹 Clear finished downloads
+
+## 🧭 Everyday Tools
+
+- 🕘 History page
+- ⭐ Bookmarks page
+- 🔍 Find in page
+- ⌨️ Command palette with `Ctrl+K`
+- 🔎 Zoom controls
+- 🖨️ Print and save as PDF
+- 💾 Save page as HTML
+- 📺 Picture-in-picture
+- 🛠️ Developer Tools
+- 📄 Built-in PDF viewing
+
+---
+
+# ⌨️ Keyboard Shortcuts
+
+| ⌨️ Shortcut | 🎯 Action |
+| --- | --- |
+| `Ctrl+T` | ➕ New tab |
+| `Ctrl+W` | ❌ Close tab |
+| `Ctrl+Shift+T` | ↩️ Reopen closed tab |
+| `Ctrl+L` | ✍️ Focus address bar |
+| `Ctrl+K` | ⌨️ Command palette |
+| `Ctrl+F` | 🔍 Find in page |
+| `Ctrl+D` | ⭐ Bookmark this page |
+| `Ctrl+H` | 🕘 History |
+| `Ctrl+J` | 📥 Downloads |
+| `Ctrl+Tab` | 🔄 Next tab |
+| `F11` | 🖥️ Fullscreen |
+
+Full list available inside the browser at `parware://shortcuts`. 📋
+
+---
+
+# 🚀 Performance
+
+Parware is built to feel **fast**. ⚡
+
+- 🏎️ GPU-accelerated rendering and video
+- 💾 Disk cache for instant revisits
+- 💤 Tab hibernation for idle tabs
+- 🛑 Blocking ads means pages load **lighter and faster**
+- 🧊 Lazy session restore — only the tab you see loads first
+- 🎞️ Smooth animations that never get in your way
+
+> 📊 Actual performance depends on your hardware and network, but Parware is optimized to stay light on both.
 
 ---
 
 # 🧰 Technology Stack
 
-Parware Browser uses the following technologies:
+| 🧩 Technology | 🎯 Purpose |
+| --- | --- |
+| 🐍 Python | Main application language |
+| 🎨 PySide6 / Qt | Desktop interface |
+| 🌐 Microsoft WebView2 | Default Windows engine (Edge/Chromium) |
+| 🧩 Qt WebEngine | Fallback engine (Chromium) |
+| 📦 PyInstaller | Application packaging |
+| 🧙 Inno Setup | Windows installer |
 
-| Technology | Purpose |
-|---|---|
-| Python 3.13 | Main application programming language |
-| PySide6 | Desktop graphical interface |
-| Qt Widgets | Interface components |
-| Qt WebEngine | Web content rendering |
-| Chromium | Underlying browser technology |
-| Inno Setup | Windows installer creation |
-| PyInstaller | Application packaging |
+### 🤔 Why Python and PySide6?
 
-### Why Python and PySide6?
-
-Python provides a flexible development environment, while PySide6 provides access to Qt's desktop application framework.
-
-Qt WebEngine provides the web-rendering component required for displaying modern websites.
-
-Together, these technologies form the foundation of Parware Browser.
+Python lets us build and iterate **fast** ⚡, PySide6 gives us a beautiful native-feeling interface 🎨, and Chromium-based engines guarantee that modern websites just work 🌐. It is the perfect combination for an independent browser that ships real features quickly. 🚀
 
 ---
 
 # 💻 System Requirements
 
-Parware Browser 0.12.0 is designed for Windows desktop computers.
-
-### Supported platform
-
-- Windows desktop operating systems.
-- 64-bit Windows environments.
-
-### Recommended environment
-
-- A reasonably modern Windows computer.
-- An up-to-date operating system.
-- An active internet connection for browsing websites.
-
-Performance will vary depending on available hardware and the websites being accessed.
-
----
-
-# 📥 Installation Guide
-
-Installing Parware Browser is intended to be straightforward.
-
-### Method 1: Windows Installer
-
-1. Open the official Parware Browser GitHub repository.
-2. Navigate to the Releases section.
-3. Open the latest available release.
-4. Download the file named `ParwareBrowser-Setup-0.12.0.exe`.
-5. Run the installer.
-6. Follow the installation wizard.
-7. Complete the installation.
-8. Launch Parware Browser from the Start Menu or desktop shortcut if created.
-
-### Method 2: Release Package
-
-Users who want the complete release package can download the ZIP archive from the Releases section.
-
-Extract the archive and follow the included instructions.
-
-**Recommendation:** Most users should choose the Windows Installer because it provides a more convenient installation process.
+| 💻 Requirement | 📝 Details |
+| --- | --- |
+| 🪟 Operating System | Windows 10 or Windows 11 |
+| 🏗️ Architecture | 64-bit |
+| 🌐 WebView2 Runtime | Included with Windows 11 and most Windows 10 systems; prepared automatically on first run if needed |
+| 📶 Internet | Required for browsing and search |
+| 💾 Disk Space | ~500 MB installed |
 
 ---
 
 # 📦 Release Information
 
-## Parware Browser 0.12.0
+| 📌 Item | 📝 Details |
+| --- | --- |
+| 🏷️ **Version** | **1.7.0** |
+| 🚦 **Release Channel** | Stable |
+| 🪟 **Platform** | Windows |
+| 🏗️ **Architecture** | Windows 64-bit |
+| 📦 **Installer** | `Parware-Setup-1.7.0.exe` |
+| 📥 **Download** | [Latest Release](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest) |
 
-<details>
-<summary>View release details</summary>
+📜 See every version, from the first public release to today, on the [Releases page](https://github.com/MAXBOOK1/-Parware-Browser/releases).
 
-| Property | Information |
-|---|---|
-| Product | Parware Browser |
-| Version | 0.12.0 |
-| Release type | First Public Release |
-| Platform | Windows |
-| Main language | Python |
-| Interface framework | PySide6 |
-| Web engine | Qt WebEngine |
-| Default filtering | Fast |
-| Alternative filtering | Full |
-| Installer technology | Inno Setup |
+### 🗓️ Release History Highlights
 
-</details>
-
-This release establishes the initial public version of the project.
-
-It is the first step in the development of Parware Browser and provides the foundation for future improvements.
-
----
-
-# ✅ Advantages
-
-The current version offers several advantages:
-
-1. **Built-in filtering:** Advertising-related filtering is integrated into the browser.
-2. **Fast by default:** Fast mode is enabled by default.
-3. **Alternative filtering:** Users can select Full mode.
-4. **Simple installation:** A Windows installer is available.
-5. **Chromium-based rendering:** Uses Qt WebEngine.
-6. **Desktop application:** Runs as a Windows desktop program.
-7. **Independent development:** The project can evolve according to its development goals.
-8. **Clear version information:** Users can identify the browser and underlying technology versions.
-
----
-
-# ⚠️ Known Limitations
-
-Parware Browser 0.12.0 is its first public release.
-
-It is important to understand that the project is still in an early stage.
-
-### Current limitations include:
-
-- Advertising blocking is not guaranteed to work on every website.
-- Some advertisements may remain visible.
-- Fast mode does not perform the same extensive filtering checks as Full mode.
-- Full mode may introduce additional processing overhead.
-- Website compatibility may vary.
-- Mobile versions are not currently included.
-- macOS and Linux versions are not included.
-- Account synchronization is not currently included.
-- Cross-device synchronization is not currently included.
-- Some advanced browser features may not be available.
-- Future compatibility improvements may be necessary as websites change.
-
-These limitations may change as the project develops.
-
----
-
-# 🔐 Privacy and Security
-
-Privacy and security are important considerations in browser development.
-
-Parware Browser includes filtering functionality intended to block selected advertising-related requests.
-
-However, advertising protection should not be confused with complete privacy protection.
-
-The presence of an ad blocker does not automatically guarantee:
-
-- Complete anonymity.
-- Protection against every tracking method.
-- Protection against malicious websites.
-- Complete prevention of data collection.
-- Complete protection against phishing.
-- Complete online security.
-
-Users should continue following good security practices when browsing the internet.
-
-These include keeping their operating system updated, avoiding suspicious downloads, and being careful when entering personal information on websites.
+| 🏷️ Version | 🌟 Highlights |
+| --- | --- |
+| 🌱 0.12.0 | First public release — the foundation |
+| 📊 0.14.0 | Download Manager 2.0, Privacy Dashboard, improved ad blocking |
+| 🎬 1.5.0 | WebView2 engine — live streaming fixed |
+| 🔎 1.6.0 | Parware Search — our own search engine |
+| 🏆 **1.7.0** | **The complete, integrated release** |
 
 ---
 
 # 🛠️ Future Development
 
-Parware Browser 0.12.0 is the beginning of the project, not the end.
+Parware keeps growing. 🌱 On our roadmap:
 
-Future development may focus on improving existing functionality and introducing additional features.
+- 🔄 **Auto-updates** — always stay on the latest version
+- 🔎 **Search suggestions** — autocomplete as you type
+- 🌦️ **More instant answers** — weather, currency, time, and more
+- 📦 **Smaller installer** — leaner downloads
+- 🔐 **Code signing** — no more SmartScreen notices
+- 🌍 **More languages**
+- 🧩 **Extensions support** — exploring the possibilities
+- 📱 **More platforms** — one day, beyond Windows
 
-Potential development areas include:
-
-### Performance
-- Further filtering optimization.
-- Better resource management.
-- Improved application responsiveness.
-- Startup performance improvements.
-
-### Privacy and Filtering
-- Improved filtering rules.
-- Better filtering compatibility.
-- Additional advertising-related blocking improvements.
-- More configurable filtering options.
-
-### User Interface
-- Additional interface customization.
-- Improved application settings.
-- Better visual consistency.
-- Additional usability improvements.
-
-### Stability
-- Bug fixes.
-- Improved error handling.
-- Better compatibility with different websites.
-- More extensive testing.
-
-### Platform Support
-- Evaluation of additional desktop platforms in the future.
-
-**Note:** These are potential development goals, not promises that every feature will be included.
+Have an idea? Tell us in the [Issues](https://github.com/MAXBOOK1/-Parware-Browser/issues)! 💡
 
 ---
 
 # 🐛 Feedback and Bug Reports
 
-Feedback is important for an early-stage project.
+Found a bug? 🐛 Have a feature request? 💡 Just want to say hello? 👋
 
-If you encounter an issue while using Parware Browser, you can help by reporting it through the GitHub Issues section.
+👉 Open an issue: **[github.com/MAXBOOK1/-Parware-Browser/issues](https://github.com/MAXBOOK1/-Parware-Browser/issues)**
 
-When submitting a bug report, please include:
-
-1. The browser version.
-2. Your Windows version.
-3. A description of the problem.
-4. Steps to reproduce the issue.
-5. Any relevant error messages.
-6. Screenshots when useful.
-
-Clear reports make it easier to investigate and reproduce problems.
-
-You can also submit suggestions for improvements and new functionality.
-
----
-
-# 📊 Project Status
-
-**Current version: 0.12.0**
-
-**Release stage: First Public Release**
-
-Parware Browser has reached its first public release.
-
-The current version provides the initial browsing experience, integrated filtering functionality, and Windows installation package.
-
-The project remains under development, and future releases may include improvements, fixes, and additional functionality.
+Screenshots 📸 and steps to reproduce 🔁 help us fix things faster. Every report makes Parware better. ❤️
 
 ---
 
 # ❤️ Final Words
 
-Thank you for taking the time to explore Parware Browser.
+Parware Browser is an **independent project** built with care, patience, and a lot of coffee ☕ — for people who want a browser that is:
 
-Every project starts somewhere, and version 0.12.0 represents the first public step for this project.
+- ⚡ **Fast**
+- 🎨 **Beautiful**
+- 🛡️ **Private**
+- 🎛️ **Truly theirs**
 
-Parware Browser is built around a simple idea: provide a straightforward browsing experience with useful built-in functionality and room for continuous improvement.
+Thank you to everyone who downloaded, tested, reported bugs, and supported Parware along the way. 🙏 You are the reason this browser exists.
 
-We appreciate everyone who tries the browser, reports issues, shares feedback, and supports the project.
-
-Your feedback can help shape the future of Parware Browser.
-
-**This is only the beginning.**
+**Thank you for supporting Parware Browser!** 🎉
 
 ---
 
-<p align="center">
+<div align="center">
 
 # 🛡️ Parware Browser
 
-### Privacy. Freedom. Control.
+### ✨ Privacy. Freedom. Control. ✨
 
-**Version 0.12.0 — First Public Release**
+**👉 [📥 Download the Latest Version](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest) 👈**
 
-</p>
+Made with ❤️ for a freer web 🌐
+
+</div>
