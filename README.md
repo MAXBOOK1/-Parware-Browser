@@ -1,13 +1,7 @@
-<div align="center">
 🛡️ Parware Browser
 ✨ Privacy. Freedom. Control. ✨
 🌐 A fast, beautiful, fully customizable Windows browser — with its own search engine, built-in ad & tracker blocking, and full live-stream support. 🎬
-[Latest Release](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest)
-[Platform](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest)
-[Downloads](https://github.com/MAXBOOK1/-Parware-Browser/releases)
-[Version](https://github.com/MAXBOOK1/-Parware-Browser/releases/latest)
 👉 📥 Download Parware-Setup-1.6.4.exe 👈
-</div>
 
 📌 Table of Contents
 📥 Download & Installation
@@ -418,9 +412,7 @@ Parware Browser is an independent project built with care, patience, and a lot o
 Thank you to everyone who downloaded, tested, reported bugs, and supported Parware along the way. 🙏 You are the reason this browser exists.
 Thank you for supporting Parware Browser! 🎉
 
-<div align="center">
 🛡️ Parware Browser
 ✨ Privacy. Freedom. Control. ✨
 👉 📥 Download the Latest Version 👈
 Made with ❤️ for a freer web 🌐
-</div>
